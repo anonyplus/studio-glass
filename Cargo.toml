@@ -1,0 +1,18 @@
+[package]
+name = "studio-glass"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/anonyplus/studio-glass"
+homepage = "https://github.com/anonyplus/studio-glass"
+documentation = "https://github.com/anonyplus/studio-glass#readme"
+readme = "README.md"
+keywords = ["gui", "ui", "wgpu", "rust-glass", "components"]
+categories = ["gui"]
+description = "Architectural desktop UI component library for rust-glass — chamfered buttons, rocker toggles, calibrated faders, gliding glass pickers, frameless inputs, responsive workspaces, and feedback bars."
+
+[dependencies]
+rust-glass = "0.5.1"
+
+[dev-dependencies]
+png = "0.17"
