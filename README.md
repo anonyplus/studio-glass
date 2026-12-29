@@ -1,49 +1,119 @@
-# studio-glass
+<div align="center">
 
-Architectural desktop UI component library for [`rust-glass`](https://crates.io/crates/rust-glass) (GPU-rendered immediate-mode GUI via `wgpu` + `winit`), extracted from [Murmur](https://github.com/anonyplus/Murmur).
+  <img src="docs/images/logo.png" alt="studio-glass logo" width="96" height="96" />
 
-Every interactive control follows a unified desktop geometry:
-- **`30 px` standard control height** across buttons, segmented selectors, gliding dropdown pickers, and single-line inputs
-- **`6 px` control chamfers**, **`8 px` popups**, and **`10 px` surfaces**
-- **Zero-glitch exact-height surfaces** (`studio_surface` / `studio_surface_id`) painted onto `Order::Background` *after* content measurement
-- **Four built-in palettes** (`Monochrome`, `StudioAmber`, `MineralJade`, `Rosewood`) in Dark & Light modes, plus a global animation speed multiplier (`0.5×`–`2.0×`)
+  <h1>studio-glass</h1>
+
+  <p>
+    <strong>Monochrome black-and-white architectural GPU glass UI primitives for Rust.</strong>
+  </p>
+
+  <p>
+    <a href="https://github.com/anonyplus/studio-glass/actions/workflows/ci.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/anonyplus/studio-glass/ci.yml?style=flat-square&logo=github&label=CI" alt="CI Status" />
+    </a>
+    <a href="https://github.com/anonyplus/studio-glass/releases">
+      <img src="https://img.shields.io/github/v/tag/anonyplus/studio-glass?style=flat-square&label=version&color=111111" alt="Latest Tag" />
+    </a>
+    <a href="Cargo.toml">
+      <img src="https://img.shields.io/badge/Rust-2024%20Edition-111111?style=flat-square&logo=rust" alt="Rust 2024" />
+    </a>
+    <a href="https://crates.io/crates/rust-glass">
+      <img src="https://img.shields.io/badge/backend-rust--glass%200.5%20(wgpu)-262626?style=flat-square" alt="rust-glass backend" />
+    </a>
+    <a href="LICENSE-MIT">
+      <img src="https://img.shields.io/badge/License-MIT%20%2F%20Apache--2.0-333333?style=flat-square" alt="MIT / Apache-2.0" />
+    </a>
+  </p>
+
+  <p>
+    <a href="#real-time-gpu-glass--refraction">GPU Refraction</a> &bull;
+    <a href="#monochrome-workspace-gallery">Gallery</a> &bull;
+    <a href="#component-previews">Components</a> &bull;
+    <a href="#installation">Install</a> &bull;
+    <a href="#quick-start">Quick Start</a> &bull;
+    <a href="#license">License</a>
+  </p>
+
+</div>
 
 ---
 
-## Gallery
+Extracted from [Murmur](https://github.com/anonyplus/Murmur), **`studio-glass`** pairs **high-contrast black-and-white monochrome surfaces** with **real-time GPU screen-space glass shaders** (`wgpu` + `winit` via [`rust-glass`](https://crates.io/crates/rust-glass)): live optical edge refraction, prismatic spectral dispersion, controlled backdrop diffusion, Fresnel rims, and disciplined `30 px` / `6 px`-chamfered desktop controls.
 
-| Dark (`StudioAmber`) | Light (`Monochrome`) |
+---
+
+## Real-Time GPU Glass & Refraction
+
+`studio-glass` ships three calibrated optical presets — **`GlassOptics::CRYSTAL`**, **`GlassOptics::PRISM`**, and **`GlassOptics::FROSTED`** — that bend, blur, and prism-split typography and geometry directly underneath floating panels, navigation decks, and dropdown pickers in both **Dark Obsidian** and **Pure Chalk Light**.
+
+### Dark Monochrome (Black & White)
+
+![GPU Glass Refraction — Dark Monochrome](docs/images/glass_refraction_dark.png)
+
+### Light Monochrome (Black & White)
+
+![GPU Glass Refraction — Light Monochrome](docs/images/glass_refraction_light.png)
+
+```rust
+use studio_glass::prelude::*;
+
+// Paint any geometry or scrolling content underneath, then float refractive glass above it:
+studio_glass_panel(ui, "inspector", panel_rect, GlassOptics::PRISM, vec2(16.0, 14.0), |ui| {
+    ui.styled_text("Prismatic Lens", TextStyle::new(14.0).weight(Weight::Semibold), ui.surface.text_color());
+    let _ = studio_button(ui, "Inspect", StudioBtn::Primary);
+});
+
+// Or render a pure optical glass lens directly (`CRYSTAL`, `PRISM`, `FROSTED`):
+studio_glass_lens(ui, "lens", lens_rect, GlassOptics::CRYSTAL);
+```
+
+---
+
+## Monochrome Workspace Gallery
+
+| Dark Monochrome | Light Monochrome |
 | --- | --- |
-| ![studio-glass gallery dark](docs/images/gallery_dark.png) | ![studio-glass gallery light](docs/images/gallery_light.png) |
+| ![studio-glass monochrome dark](docs/images/gallery_dark.png) | ![studio-glass monochrome light](docs/images/gallery_light.png) |
 
 ---
 
 ## Component Previews
 
-### Buttons, Info Disclosure & Badges
+Every control obeys a strict architectural grid: **`30 px` interactive height**, **`6 px` control chamfers**, **`8 px` refractive menus**, **`10 px` cards**, and `Order::Background` exact-height card backings that eliminate 1-frame expand/collapse flicker.
 
-![Buttons, info disclosure button, and badges](docs/images/buttons_badges.png)
+### Gliding Refractive Pickers, Segmented Controls & Chamfered Inputs
+
+The open `studio_picker` floats directly above live content, refracting and blurring underlying typography through its glass surface while its active row glides smoothly.
+
+![Segmented selectors, chamfered inputs, and refractive gliding picker](docs/images/segments_pickers_inputs.png)
 
 ```rust
-use studio_glass::prelude::*;
-
 studio_row(ui, 30.0, |ui| {
     ui.spacing = 8.0;
-    if studio_button(ui, "Quiet Action", StudioBtn::Quiet).clicked() { /* ... */ }
-    if studio_button(ui, "Primary Action", StudioBtn::Primary).clicked() { /* ... */ }
-    if studio_button(ui, "Delete Item", StudioBtn::Danger).clicked() { /* ... */ }
-    if studio_info_button(ui, "help", info_open, "Show details").clicked() {
-        info_open = !info_open;
-    }
-    studio_badge(ui, "Active · 30 px", accent_secondary(ui.ctx));
+    studio_search_input(ui, &mut query, "Filter packs & terms...", 220.0);
+    studio_segment(ui, &mut mode_idx, &["Smart", "Fixed", "Off"], 196.0);
+    studio_picker(ui, &mut selected, &["Option A", "Option B", "Option C"], 240.0);
 });
 ```
 
----
+### Gliding Glass Navigation Deck & Split-Rail Index
 
-### Rocker Switches & Calibrated 5-Tick Faders
+Horizontal `Material::BLOB` gliding refractive prism deck (click to glide or hold & drag with velocity stretch and subtle label magnification) plus numbered split-rail tabs.
 
-Single-convention track markings (`|` ON on the left, `○` OFF on the right) paired with a clean bevelled crystal actuator cap, plus 5-tick studio faders.
+![Top glass navigation bar and split-rail index](docs/images/nav_and_rail.png)
+
+```rust
+top_glass_nav(ui, &mut page_idx, &["History", "Models", "Vocabulary", "Settings"], 96.0);
+
+split_rail_item(ui, "prefs", 0, "01", "Dictation", &mut tab, false);
+split_rail_item(ui, "prefs", 1, "02", "Appearance", &mut tab, false);
+split_rail_item(ui, "prefs", 3, "04", "System", &mut tab, has_update);
+```
+
+### Single-Convention Rocker Switches & 5-Tick Calibrated Faders
+
+Unambiguous track markings (`|` ON on the left, `○` OFF on the right) paired with a pure bevelled crystal actuator cap, plus 5-tick studio faders.
 
 ![Rocker toggles and calibrated faders](docs/images/toggles_sliders.png)
 
@@ -58,44 +128,22 @@ pref_row(ui, "Glass frost", |ui| {
 });
 ```
 
----
+### Buttons, Info Disclosure & Badges
 
-### Segmented Selectors, Chamfered Inputs & Gliding Glass Pickers
-
-Pixel-aligned `30 px` chamfered search/text/password inputs (`TextEdit::frameless()` inside a focus-reactive Studio Glass bay), segmented prism selectors, and `Order::Popup` gliding pickers with keyboard navigation and wheel scrolling.
-
-![Segmented selectors, chamfered inputs, and open gliding picker](docs/images/segments_pickers_inputs.png)
+![Buttons, info disclosure button, and badges](docs/images/buttons_badges.png)
 
 ```rust
 studio_row(ui, 30.0, |ui| {
     ui.spacing = 8.0;
-    studio_search_input(ui, &mut query, "Filter packs & terms...", 220.0);
-    studio_segment(ui, &mut mode_idx, &["Smart", "Fixed", "Off"], 196.0);
-    studio_picker(ui, &mut selected, &["Option A", "Option B", "Option C"], 240.0);
+    let _ = studio_button(ui, "Quiet Action", StudioBtn::Quiet);
+    let _ = studio_button(ui, "Primary Action", StudioBtn::Primary);
+    let _ = studio_button(ui, "Delete Item", StudioBtn::Danger);
+    let _ = studio_info_button(ui, "help", info_open, "Show details");
+    studio_badge(ui, "Active · 30 px", accent_secondary(ui.ctx));
 });
 ```
 
----
-
-### Gliding Navigation Bar & Split-Rail Index
-
-Horizontal `Material::BLOB` gliding navigation deck (click to glide or hold & drag with velocity stretch) and numbered vertical index rail items with optional notification badges.
-
-![Top glass navigation bar and split-rail index](docs/images/nav_and_rail.png)
-
-```rust
-top_glass_nav(ui, &mut page_idx, &["History", "Models", "Vocabulary", "Settings"], 96.0);
-
-split_rail_item(ui, "prefs", 0, "01", "Dictation", &mut tab, false);
-split_rail_item(ui, "prefs", 1, "02", "Appearance", &mut tab, false);
-split_rail_item(ui, "prefs", 3, "04", "System", &mut tab, has_update);
-```
-
----
-
-### Surfaces, Inline Confirmation & Countdown Undo Bar
-
-Non-blocking inline confirmation banner (`studio_confirm_bar`) and floating bottom-center `Order::Popup` countdown undo toast (`draw_undo_toast_bar`), plus `centered_workspace` for balanced maximized/ultrawide layouts and `silent_scroll` for spring-damped zero-scrollbar scrolling.
+### Inline Confirmation & Refractive Countdown Undo Bar
 
 ![Inline confirmation bar and countdown undo toast](docs/images/surfaces_and_feedback.png)
 
@@ -119,11 +167,9 @@ match draw_undo_toast_bar(ctx, Id::new("undo"), "Cleared 24 entries", 0.64, 3) {
 }
 ```
 
----
+### Monochrome Default + Optional Accent Palettes
 
-### Built-In Palettes (Dark & Light)
-
-Four studio palettes (`Monochrome`, `StudioAmber`, `MineralJade`, `Rosewood`) in both Dark and Light appearances, selectable interactively with `studio_palette_swatches`.
+**Monochrome** (Obsidian Dark & Pure Chalk Light) is the default design system, with three optional accent palettes (`StudioAmber`, `MineralJade`, `Rosewood`) exposed via `studio_palette_swatches`.
 
 ![Built-in palettes in Dark and Light](docs/images/palettes.png)
 
@@ -136,10 +182,10 @@ Add `studio-glass` alongside `rust-glass` in your `Cargo.toml`:
 ```toml
 [dependencies]
 rust-glass = "0.5.1"
-studio-glass = { git = "https://github.com/anonyplus/studio-glass", tag = "v0.1.0" }
+studio-glass = { git = "https://github.com/anonyplus/studio-glass", tag = "v0.2.0" }
 ```
 
-### Quick Start
+## Quick Start
 
 ```rust
 use rust_glass::prelude::*;
@@ -153,13 +199,13 @@ struct Demo {
 
 impl App for Demo {
     fn update(&mut self, ctx: &mut Context, _: &FrameInfo) {
-        sync_studio_theme(ctx, StudioPalette::StudioAmber, self.dark, 0.50, 0.55, 1.0);
+        sync_studio_theme(ctx, StudioPalette::Monochrome, self.dark, 0.36, 0.72, 1.0);
         draw_studio_canvas(ctx);
 
         region(ctx, "root", ctx.screen.shrink(24.0), |ui| {
             centered_workspace(ui, 920.0, |ui| {
                 studio_surface(ui, vec2(16.0, 14.0), |ui| {
-                    micro_section_label(ui, "Studio Workspace");
+                    micro_section_label(ui, "Monochrome Studio Workspace");
                     studio_row(ui, 30.0, |ui| {
                         studio_search_input(ui, &mut self.query, "Search...", 240.0);
                         ui.spacer();
@@ -173,13 +219,15 @@ impl App for Demo {
 }
 ```
 
-### Running the Gallery & Regenerating Previews
+### Interactive Gallery & Headless Screenshot Capture
 
 ```bash
 cargo run --example gallery
 cargo run --example gallery -- --capture docs/images
 ```
 
+---
+
 ## License
 
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

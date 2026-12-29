@@ -1,9 +1,9 @@
-//! Interactive component gallery & headless preview generator for `studio-glass`.
+//! Interactive Monochrome Glass & Component Gallery + Headless Preview Generator for `studio-glass`.
 //!
 //! Run interactively:
 //! `cargo run --example gallery`
 //!
-//! Generate crisp documentation previews for every component:
+//! Generate high-DPI documentation previews for every component & glass optic preset:
 //! `cargo run --example gallery -- --capture docs/images`
 
 use rust_glass::headless::Headless;
@@ -15,6 +15,7 @@ use studio_glass::prelude::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ShowcaseScene {
     FullGallery,
+    GlassRefraction,
     ButtonsBadges,
     TogglesSliders,
     SegmentsPickersInputs,
@@ -42,13 +43,14 @@ struct GalleryApp {
     show_confirm: bool,
     show_undo: bool,
     last_picker_rect: Option<Rect>,
+    last_nav_rect: Option<Rect>,
 }
 
 impl Default for GalleryApp {
     fn default() -> Self {
         Self {
             scene: ShowcaseScene::FullGallery,
-            palette_kind: StudioPalette::StudioAmber,
+            palette_kind: StudioPalette::Monochrome,
             dark: true,
             nav_idx: 1,
             rail_idx: 1,
@@ -59,12 +61,13 @@ impl Default for GalleryApp {
             segment_idx: 1,
             picker_idx: 1,
             search_text: String::new(),
-            plain_text: "studio-glass-0.1".into(),
+            plain_text: "studio-glass-0.2".into(),
             secret_text: "sk-demo-token".into(),
             info_open: false,
             show_confirm: true,
             show_undo: true,
             last_picker_rect: None,
+            last_nav_rect: None,
         }
     }
 }
@@ -79,12 +82,13 @@ const PICKER_ITEMS: &[&str] = &[
 
 impl App for GalleryApp {
     fn update(&mut self, ctx: &mut Context, _info: &FrameInfo) {
-        sync_studio_theme(ctx, self.palette_kind, self.dark, 0.50, 0.58, 1.0);
+        sync_studio_theme(ctx, self.palette_kind, self.dark, 0.36, 0.72, 1.0);
         draw_studio_canvas(ctx);
 
         let screen = ctx.screen;
         match self.scene {
             ShowcaseScene::FullGallery => self.draw_full_gallery(ctx, screen),
+            ShowcaseScene::GlassRefraction => self.draw_glass_refraction(ctx, screen),
             ShowcaseScene::ButtonsBadges => self.draw_buttons_badges(ctx, screen),
             ShowcaseScene::TogglesSliders => self.draw_toggles_sliders(ctx, screen),
             ShowcaseScene::SegmentsPickersInputs => self.draw_segments_pickers_inputs(ctx, screen),
@@ -108,13 +112,18 @@ impl GalleryApp {
                     TextStyle::new(14.5).weight(Weight::Semibold),
                     ui.surface.text_color(),
                 );
-                studio_badge(ui, "v0.1", ui.ctx.theme.accent);
+                studio_badge(ui, "v0.2", ui.ctx.theme.accent);
             });
 
             let nav_w = 88.0 * 4.0 + 8.0;
             let nav_r = Rect::from_center_size(vec2(top_r.center().x, cy), vec2(nav_w, 38.0));
             ui.in_rect("gal-nav", nav_r, |ui| {
-                top_glass_nav(ui, &mut self.nav_idx, &["Overview", "Controls", "Layouts", "Themes"], 88.0);
+                top_glass_nav(
+                    ui,
+                    &mut self.nav_idx,
+                    &["Optics", "Controls", "Layouts", "Themes"],
+                    88.0,
+                );
             });
 
             let right_r = Rect::from_min_size(vec2(top_r.max.x - 234.0, cy - 14.0), vec2(212.0, 28.0));
@@ -132,7 +141,7 @@ impl GalleryApp {
             centered_workspace(ui, 1080.0, |ui| {
                 ui.spacing = 12.0;
 
-                // Row 1: Aligned 30px Toolbar (Search + Segment + Buttons + Info)
+                // Row 1: Aligned 30px Monochrome Control Bar
                 studio_surface_id(ui, "gal-toolbar", vec2(14.0, 12.0), |ui| {
                     ui.spacing = 10.0;
                     micro_section_label(ui, "Aligned 30 px Control Bar");
@@ -151,7 +160,7 @@ impl GalleryApp {
                     });
                 });
 
-                // Row 2: 2-Column split (Left: Rail + Toggles/Sliders; Right: Inputs + Confirm Bar)
+                // Row 2: 2-Column split (Left: Toggles + Sliders; Right: Split-Rail + Inputs)
                 ui.grid(2, 12.0, |ui, col| {
                     ui.spacing = 12.0;
                     if col == 0 {
@@ -206,8 +215,8 @@ impl GalleryApp {
                                     studio_password_input(ui, &mut self.secret_text, "API token...", w);
                                     studio_row(ui, 24.0, |ui| {
                                         ui.spacing = 6.0;
-                                        studio_badge(ui, "Active", accent_secondary(ui.ctx));
-                                        studio_badge(ui, "6 px chamfer", ui.ctx.theme.accent);
+                                        studio_badge(ui, "Monochrome", ui.ctx.theme.accent);
+                                        studio_badge(ui, "6 px chamfer", accent_secondary(ui.ctx));
                                     });
                                 }
                             });
@@ -215,7 +224,6 @@ impl GalleryApp {
                     }
                 });
 
-                // Row 3: Inline Confirmation Banner
                 if self.show_confirm {
                     let out = studio_confirm_bar(
                         ui,
@@ -245,6 +253,103 @@ impl GalleryApp {
         }
     }
 
+    /// Hero GPU Refraction & Glass Optics Showcase over a crisp Monochrome architectural target!
+    fn draw_glass_refraction(&mut self, ctx: &mut Context, screen: Rect) {
+        region(ctx, "sc-refract", screen.shrink(20.0), |ui| {
+            ui.spacing = 12.0;
+            studio_row(ui, 22.0, |ui| {
+                micro_section_label(
+                    ui,
+                    if self.dark {
+                        "GPU Glass Refraction · Black & White (Dark)"
+                    } else {
+                        "GPU Glass Refraction · Black & White (Light)"
+                    },
+                );
+                ui.spacer();
+                studio_badge(ui, "Crystal · Prism · Frosted", ui.ctx.theme.accent);
+            });
+
+            let target_w = ui.available_width();
+            let target_h = (ui.available_height() - 10.0).max(220.0);
+            let target_r = ui.allocate_fixed(vec2(target_w, target_h));
+
+            // 1. Crisp monochrome architectural backdrop (grid, bars, rings, bold typography)
+            draw_monochrome_optical_target(ui, target_r);
+
+            // 2. Three live GPU-refracting glass panels floating directly over the backdrop!
+            let gap = 18.0;
+            let pad_x = 24.0;
+            let card_w = ((target_w - pad_x * 2.0 - gap * 2.0) / 3.0).max(160.0);
+            let card_h = (target_h * 0.62).clamp(138.0, 178.0);
+            let cy = target_r.center().y;
+
+            let specs = [
+                (
+                    "crystal",
+                    "Crystal Clear",
+                    "Refraction 24 · Blur 1.4",
+                    "Sharp edge bending & Fresnel rim with near-zero haze.",
+                    GlassOptics::CRYSTAL,
+                ),
+                (
+                    "prism",
+                    "Prismatic Lens",
+                    "Refraction 34 · Dispersion 1.35",
+                    "Deep optical lens bend with spectral edge dispersion.",
+                    GlassOptics::PRISM,
+                ),
+                (
+                    "frosted",
+                    "Frosted Glass",
+                    "Blur 11.5 · Haze 0.32",
+                    "Soft architectural diffusion for floating menus & popups.",
+                    GlassOptics::FROSTED,
+                ),
+            ];
+
+            for (i, (key, title, meta, desc, optics)) in specs.iter().enumerate() {
+                let x = target_r.min.x + pad_x + i as f32 * (card_w + gap);
+                let y = cy - card_h * 0.5 + if i == 1 { -8.0 } else { 8.0 };
+                let r = Rect::from_min_size(vec2(x, y), vec2(card_w, card_h));
+                studio_glass_panel(ui, *key, r, *optics, vec2(15.0, 13.0), |ui| {
+                    ui.spacing = 6.0;
+                    studio_row(ui, 22.0, |ui| {
+                        ui.styled_text(
+                            title,
+                            TextStyle::new(14.0).weight(Weight::Semibold),
+                            ui.surface.text_color(),
+                        );
+                        ui.spacer();
+                        studio_badge(ui, &format!("0{}", i + 1), ui.ctx.theme.accent);
+                    });
+                    ui.styled_text(
+                        meta,
+                        TextStyle::new(10.8).weight(Weight::Medium),
+                        ui.ctx.theme.accent.fade(0.86),
+                    );
+                    ui.styled_text(
+                        desc,
+                        TextStyle::new(11.0).wrap((card_w - 30.0).max(120.0)),
+                        ui.surface.secondary_color().fade(0.84),
+                    );
+                    ui.spacer();
+                    studio_row(ui, 30.0, |ui| {
+                        let _ = studio_button(
+                            ui,
+                            if i == 1 { "Inspect" } else { "Preview" },
+                            if i == 1 {
+                                StudioBtn::Primary
+                            } else {
+                                StudioBtn::Quiet
+                            },
+                        );
+                    });
+                });
+            }
+        });
+    }
+
     fn draw_buttons_badges(&mut self, ctx: &mut Context, screen: Rect) {
         region(ctx, "sc-btn", screen.shrink(22.0), |ui| {
             studio_surface_id(ui, "sc-btn-card", vec2(18.0, 16.0), |ui| {
@@ -261,7 +366,7 @@ impl GalleryApp {
                 hairline(ui);
                 studio_row(ui, 24.0, |ui| {
                     ui.spacing = 8.0;
-                    studio_badge(ui, "v0.1.0", ui.ctx.theme.accent);
+                    studio_badge(ui, "v0.2.0", ui.ctx.theme.accent);
                     studio_badge(ui, "Active · 30 px", accent_secondary(ui.ctx));
                     studio_badge(ui, "Protected", Color::hex(0xF59E0B));
                     studio_badge(ui, "Destructive", Color::hex(0xDF5855));
@@ -302,7 +407,7 @@ impl GalleryApp {
         region(ctx, "sc-spi", screen.shrink(22.0), |ui| {
             studio_surface_id(ui, "sc-spi-card", vec2(18.0, 16.0), |ui| {
                 ui.spacing = 12.0;
-                micro_section_label(ui, "Chamfered 30 px Segments, Inputs & Gliding Picker");
+                micro_section_label(ui, "Chamfered 30 px Segments, Inputs & Gliding Glass Picker");
                 studio_row(ui, 30.0, |ui| {
                     ui.spacing = 10.0;
                     studio_search_input(ui, &mut self.search_text, "Filter packs & terms...", 220.0);
@@ -317,6 +422,9 @@ impl GalleryApp {
                     self.last_picker_rect = Some(Rect::from_min_size(origin, vec2(pw, 30.0)));
                     studio_text_input(ui, &mut self.plain_text, "Model name...", 190.0);
                 });
+                // Subtle striped grid underneath so the open floating glass picker visibly refracts!
+                let bg_r = ui.allocate_fixed(vec2(ui.available_width(), 126.0));
+                draw_monochrome_optical_target(ui, bg_r);
             });
         });
     }
@@ -327,7 +435,14 @@ impl GalleryApp {
             studio_surface_id(ui, "sc-top-nav", vec2(18.0, 14.0), |ui| {
                 ui.spacing = 10.0;
                 micro_section_label(ui, "Horizontal Gliding Glass Navigation Deck");
-                top_glass_nav(ui, &mut self.nav_idx, &["History", "Models", "Vocabulary", "Settings"], 108.0);
+                let nav_origin = ui.cursor;
+                top_glass_nav(
+                    ui,
+                    &mut self.nav_idx,
+                    &["History", "Models", "Vocabulary", "Settings"],
+                    108.0,
+                );
+                self.last_nav_rect = Some(Rect::from_min_size(nav_origin, vec2(108.0 * 4.0 + 8.0, 38.0)));
             });
             studio_surface_id(ui, "sc-rail", vec2(18.0, 14.0), |ui| {
                 ui.spacing = 6.0;
@@ -476,10 +591,27 @@ fn capture_scene(
 }
 
 fn run_capture(out_dir: &Path) -> Result<(), String> {
-    // 1. Full Gallery — Dark (Studio Amber) & Light (Monochrome)
+    // 1. Hero GPU Glass Refraction Showcase — Monochrome Black & White (Dark + Light!)
+    let mut ref_dark = GalleryApp {
+        scene: ShowcaseScene::GlassRefraction,
+        palette_kind: StudioPalette::Monochrome,
+        dark: true,
+        ..Default::default()
+    };
+    capture_scene(out_dir, "glass_refraction_dark.png", 980, 340, &mut ref_dark, false)?;
+
+    let mut ref_light = GalleryApp {
+        scene: ShowcaseScene::GlassRefraction,
+        palette_kind: StudioPalette::Monochrome,
+        dark: false,
+        ..Default::default()
+    };
+    capture_scene(out_dir, "glass_refraction_light.png", 980, 340, &mut ref_light, false)?;
+
+    // 2. Full Gallery — Pure Monochrome Black & White (Dark + Light!)
     let mut g_dark = GalleryApp {
         scene: ShowcaseScene::FullGallery,
-        palette_kind: StudioPalette::StudioAmber,
+        palette_kind: StudioPalette::Monochrome,
         dark: true,
         ..Default::default()
     };
@@ -493,52 +625,48 @@ fn run_capture(out_dir: &Path) -> Result<(), String> {
     };
     capture_scene(out_dir, "gallery_light.png", 1040, 520, &mut g_light, false)?;
 
-    // 2. Buttons, Info Button & Badges
+    // 3. Individual Component Previews — Focused Monochrome Black & White!
     let mut btn = GalleryApp {
         scene: ShowcaseScene::ButtonsBadges,
-        palette_kind: StudioPalette::StudioAmber,
+        palette_kind: StudioPalette::Monochrome,
         dark: true,
         ..Default::default()
     };
     capture_scene(out_dir, "buttons_badges.png", 620, 170, &mut btn, false)?;
 
-    // 3. Rocker Toggles (Single-Convention) & Calibrated Faders
     let mut ts = GalleryApp {
         scene: ShowcaseScene::TogglesSliders,
-        palette_kind: StudioPalette::MineralJade,
+        palette_kind: StudioPalette::Monochrome,
         dark: true,
         ..Default::default()
     };
     capture_scene(out_dir, "toggles_sliders.png", 620, 272, &mut ts, false)?;
 
-    // 4. Segments, Chamfered Inputs & Open Gliding Picker
     let mut spi = GalleryApp {
         scene: ShowcaseScene::SegmentsPickersInputs,
-        palette_kind: StudioPalette::StudioAmber,
+        palette_kind: StudioPalette::Monochrome,
         dark: true,
         ..Default::default()
     };
-    capture_scene(out_dir, "segments_pickers_inputs.png", 660, 310, &mut spi, true)?;
+    capture_scene(out_dir, "segments_pickers_inputs.png", 660, 330, &mut spi, true)?;
 
-    // 5. Horizontal Gliding Nav Deck & Split-Rail Index
     let mut nr = GalleryApp {
         scene: ShowcaseScene::NavAndRail,
-        palette_kind: StudioPalette::Rosewood,
+        palette_kind: StudioPalette::Monochrome,
         dark: true,
         ..Default::default()
     };
     capture_scene(out_dir, "nav_and_rail.png", 580, 340, &mut nr, false)?;
 
-    // 6. Inline Confirm Bar & Countdown Undo Toast
     let mut fb = GalleryApp {
         scene: ShowcaseScene::SurfacesFeedback,
-        palette_kind: StudioPalette::StudioAmber,
+        palette_kind: StudioPalette::Monochrome,
         dark: true,
         ..Default::default()
     };
     capture_scene(out_dir, "surfaces_and_feedback.png", 740, 194, &mut fb, false)?;
 
-    // 7. All 4 Built-in Palettes (Dark & Light)
+    // 4. Monochrome Default + Optional Tinted Palettes (Dark & Light)
     let mut pal = GalleryApp {
         scene: ShowcaseScene::Palettes,
         palette_kind: StudioPalette::Monochrome,

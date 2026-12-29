@@ -15,6 +15,7 @@
 
 pub mod controls;
 pub mod feedback;
+pub mod glass;
 pub mod layout;
 pub mod nav;
 pub mod theme;
@@ -25,6 +26,7 @@ pub use controls::{
     studio_segment, studio_slider, studio_text_input, studio_toggle,
 };
 pub use feedback::{ConfirmOutcome, UndoBarAction, draw_undo_toast_bar, studio_confirm_bar};
+pub use glass::{GlassOptics, draw_monochrome_optical_target, studio_glass_lens, studio_glass_panel};
 pub use layout::{
     centered_workspace, fixed_width_label, hairline, micro_section_label, pref_row, pref_row_h,
     silent_scroll, studio_row, studio_surface, studio_surface_id,
@@ -40,6 +42,7 @@ pub use theme::{
 pub mod prelude {
     pub use crate::controls::*;
     pub use crate::feedback::*;
+    pub use crate::glass::*;
     pub use crate::layout::*;
     pub use crate::nav::*;
     pub use crate::theme::*;
