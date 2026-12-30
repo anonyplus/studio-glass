@@ -362,6 +362,12 @@ impl GalleryApp {
         region(ctx, "sc-btn", screen.shrink(22.0), |ui| {
             studio_surface_id(ui, "sc-btn-card", vec2(18.0, 16.0), |ui| {
                 ui.spacing = 12.0;
+                micro_section_label(ui, "Shortcut recording");
+                studio_row(ui, 30.0, |ui| {
+                    let _ = studio_shortcut_id(ui, "idle", "Ctrl+Shift+Space", false, 230.0);
+                    let _ = studio_shortcut_id(ui, "active", "", true, 230.0);
+                });
+                hairline(ui);
                 micro_section_label(ui, "Buttons · Badges · Info Disclosure");
                 studio_row(ui, 30.0, |ui| {
                     ui.spacing = 10.0;
@@ -374,7 +380,7 @@ impl GalleryApp {
                 hairline(ui);
                 studio_row(ui, 24.0, |ui| {
                     ui.spacing = 8.0;
-                    studio_badge(ui, "v0.2.0", ui.ctx.theme.accent);
+                    studio_badge(ui, concat!("v", env!("CARGO_PKG_VERSION")), ui.ctx.theme.accent);
                     studio_badge(ui, "Active · 30 px", accent_secondary(ui.ctx));
                     studio_badge(ui, "Protected", Color::hex(0xF59E0B));
                     studio_badge(ui, "Destructive", Color::hex(0xDF5855));
@@ -698,7 +704,7 @@ fn run_capture(out_dir: &Path) -> Result<(), String> {
         dark: true,
         ..Default::default()
     };
-    capture_scene(out_dir, "buttons_badges.png", 620, 170, &mut btn, false)?;
+    capture_scene(out_dir, "buttons_badges.png", 620, 260, &mut btn, false)?;
 
     let mut ts = GalleryApp {
         scene: ShowcaseScene::TogglesSliders,

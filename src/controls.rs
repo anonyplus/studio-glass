@@ -11,6 +11,48 @@ use crate::theme::{StudioPalette, active_palette, anim_tuning, palette};
 use rust_glass::context::{Cursor, Sense};
 use rust_glass::prelude::*;
 
+/// A single keyboard shortcut target. Clicking the binding or its action
+/// starts recording, or cancels while listening. The host owns key capture.
+/// Pass an empty value for an unset binding or before the first key arrives.
+pub fn studio_shortcut_id(
+    ui: &mut Ui,
+    key: impl std::hash::Hash,
+    value: &str,
+    recording: bool,
+    width: f32,
+) -> Response {
+    let id = ui.make_id(("studio-shortcut", key));
+    let rect = ui.allocate_fixed(vec2(width.max(100.0), CONTROL_HEIGHT));
+    let response = ui.interact(id, rect, Sense::Click);
+    let label = match (recording, value.is_empty()) {
+        (true, true) => "Press keys…",
+        (false, true) => "Unassigned",
+        _ => value,
+    };
+    if response.hovered {
+        ui.ctx.cursor = Cursor::Pointer;
+        let hint = if recording { "Cancel recording (Esc)" } else { "Click to record a shortcut" };
+        tooltip(ui.ctx, id, rect, &format!("{label} · {hint}"));
+    }
+    let hover = ui.ctx.animate_bool(id.with("hover"), response.hovered, anim_tuning(0.1));
+    let palette = active_palette(ui.ctx);
+    let accent = if recording { Color::hex(0xE8605C) } else { palette.accent };
+    let fg = ui.surface.text_color();
+    let style = TextStyle::new(11.5).weight(Weight::Semibold);
+    let action = ui.layout_text(if recording { "Cancel" } else { "Record" }, &style);
+    let split = rect.max.x - action.size.x - 31.0;
+    let text = ui.layout_text(label, &style.truncate((split - rect.min.x - 16.0).max(1.0)));
+    let center = rect.center().y;
+    let mut p = ui.painter();
+    p.fill(rect, 6.0, palette.surface_tint.alpha(0.055 + 0.045 * hover));
+    p.stroke(rect, 6.0, 1.0, accent.alpha(if recording { 0.8 } else { 0.2 + 0.24 * hover }));
+    p.fill(Rect::from_min_size(vec2(split, center - 8.0), vec2(1.0, 16.0)), 0.0, palette.border_tint.alpha(0.24));
+    p.text(vec2(rect.min.x + 9.0, center - text.size.y * 0.5), &text, fg);
+    p.fill(Rect::from_center_size(vec2(split + 11.0, center), vec2(6.0, 6.0)), Corner::Capsule, accent);
+    p.text(vec2(split + 20.0, center - action.size.y * 0.5), &action, fg);
+    response
+}
+
 /// Standard architectural control height (`30 px`) shared across buttons, segments, pickers,
 /// and single-line text/search inputs so toolbar rows align pixel-for-pixel.
 pub const CONTROL_HEIGHT: f32 = 30.0;

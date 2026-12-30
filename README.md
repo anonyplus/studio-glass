@@ -130,6 +130,16 @@ pref_row(ui, "Glass frost", |ui| {
 });
 ```
 
+### Shortcut recording
+
+Click anywhere on a binding to record a new shortcut. During capture, the same control shows the live keys and a Cancel action. Keep manual text entry separate. The host handles keyboard events, validation and Escape.
+
+```rust
+if studio_shortcut_id(ui, "toggle", &binding, recording, 224.0).clicked() {
+    recording = !recording;
+}
+```
+
 ### Buttons, Info Disclosure & Badges
 
 ![Buttons, info disclosure button, and badges](docs/images/buttons_badges.png)
@@ -224,7 +234,7 @@ Add `studio-glass` alongside `rust-glass` in your `Cargo.toml`:
 ```toml
 [dependencies]
 rust-glass = "0.5.1"
-studio-glass = { git = "https://github.com/anonyplus/studio-glass", tag = "v0.3.1" }
+studio-glass = { git = "https://github.com/anonyplus/studio-glass", tag = "v0.3.2" }
 ```
 
 ## Quick Start

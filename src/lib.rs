@@ -24,7 +24,7 @@ pub use controls::{
     StudioBtn, studio_anchor_grid, studio_badge, studio_button, studio_button_id,
     studio_button_min_w, studio_info_button, studio_palette_swatches, studio_password_input,
     studio_picker, studio_picker_id, studio_search_input, studio_segment, studio_segment_id,
-    studio_slider, studio_slider_id, studio_text_input, studio_toggle, studio_toggle_id,
+    studio_shortcut_id, studio_slider, studio_slider_id, studio_text_input, studio_toggle, studio_toggle_id,
 };
 pub use feedback::{ConfirmOutcome, ToastColors, ToastKind, UndoBarAction, draw_status_toast, draw_undo_toast_bar, studio_confirm_bar};
 pub use glass::{GlassOptics, draw_monochrome_optical_target, studio_glass_lens, studio_glass_panel};
