@@ -510,6 +510,10 @@ fn studio_segment_inner(
         return false;
     }
     let n = labels.len();
+    let reset = *selected >= n;
+    if reset {
+        *selected = 0;
+    }
     let h = CONTROL_HEIGHT;
     let pad = 3.0;
     let rect = ui.allocate_fixed(vec2(width, h));
@@ -535,6 +539,9 @@ fn studio_segment_inner(
         .ctx
         .try_get(id.with("pos"))
         .unwrap_or_else(|| Spring::new(target_x));
+    if reset {
+        pos = Spring::new(target_x);
+    }
     if pos.step_within(target_x, anim_tuning(0.15), ui.ctx.dt, 0.05) {
         ui.ctx.request_repaint();
     }
@@ -629,6 +636,7 @@ struct PickerMotion {
     initialized: bool,
     opened_frame: u64,
     kb_idx: usize,
+    option_count: usize,
 }
 
 /// Gliding Glass Picker (`30 px` chamfered trigger + `Order::Popup` glass dropdown with
@@ -659,6 +667,10 @@ fn studio_picker_inner(
     width: f32,
 ) -> bool {
     if options.is_empty() {
+        if ui.ctx.popup_open(id) {
+            ui.ctx.set_popup(id, false);
+        }
+        ui.ctx.set(id.with("motion"), PickerMotion::default());
         return false;
     }
     if *selected >= options.len() {
@@ -674,7 +686,17 @@ fn studio_picker_inner(
 
     let mut is_open = ui.ctx.popup_open(id);
     let mut st: PickerMotion = ui.ctx.get(id.with("motion"));
+    // Downloads and filters can remove rows while the popup has keyboard focus.
+    // Never apply an Enter press to the old row number in the replacement list.
+    if st.initialized && st.option_count != options.len() {
+        if is_open {
+            ui.ctx.set_popup(id, false);
+            is_open = false;
+        }
+        st = PickerMotion::default();
+    }
     if !st.initialized {
+        st.option_count = options.len();
         st.open_t = Spring::new(0.0);
         st.highlight_y = Spring::new(*selected as f32 * 30.0);
         st.scroll = Spring::new(0.0);
@@ -1453,4 +1475,48 @@ pub fn studio_anchor_grid(
     }
 
     changed
+}
+
+#[cfg(test)]
+mod dynamic_list_tests {
+    use super::*;
+
+    #[test]
+    fn changing_or_emptying_an_open_list_clears_the_keyboard_row() {
+        let mut ctx = Context::new();
+        ctx.begin_frame(vec2(360.0, 240.0), 1.0, 0.0, &[]);
+        let screen = ctx.screen;
+        region(&mut ctx, "test", screen, |ui| {
+            for (i, options) in [&["one"][..], &[][..]].into_iter().enumerate() {
+                let id = ui.make_id(("studio-picker", i));
+                ui.ctx.set_popup(id, true);
+                ui.ctx.set(id.with("motion"), PickerMotion {
+                    initialized: true,
+                    option_count: 5,
+                    kb_idx: 4,
+                    ..Default::default()
+                });
+                let mut selected = 4;
+                assert!(!studio_picker_id(ui, i, &mut selected, options, 160.0));
+                assert!(!ui.ctx.popup_open(id));
+                let motion: PickerMotion = ui.ctx.get(id.with("motion"));
+                assert_eq!(motion.kb_idx, 0);
+                if !options.is_empty() { assert_eq!(selected, 0); }
+            }
+        });
+        ctx.end_frame();
+    }
+
+    #[test]
+    fn filtering_segments_recovers_without_reporting_a_click() {
+        let mut ctx = Context::new();
+        ctx.begin_frame(vec2(320.0, 180.0), 1.0, 0.0, &[]);
+        let screen = ctx.screen;
+        region(&mut ctx, "test", screen, |ui| {
+            let mut selected = 3;
+            assert!(!studio_segment_id(ui, "mode", &mut selected, &["One", "Two"], 160.0));
+            assert_eq!(selected, 0);
+        });
+        ctx.end_frame();
+    }
 }

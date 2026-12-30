@@ -84,6 +84,8 @@ Every control obeys a strict architectural grid: **`30 px` interactive height**,
 
 ### Gliding Refractive Pickers, Segmented Controls & Chamfered Inputs
 
+If a filter or background download changes the option count, the open picker closes and clears its previous keyboard position. A nonempty picker or segmented control resets an invalid selection to the first item without reporting a user click.
+
 The open `studio_picker` floats directly above live content, refracting and blurring underlying typography through its glass surface while its active row glides smoothly.
 
 ![Segmented selectors, chamfered inputs, and refractive gliding picker](docs/images/segments_pickers_inputs.png)
@@ -163,9 +165,29 @@ studio_collapsible(ui, "adv-section", open, |ui| {
 });
 ```
 
+### Adaptive glass notifications
+
+![Success and warning messages over black, white and striped backgrounds](docs/images/adaptive_toasts.png)
+
+Use `draw_status_toast` for a single-line message. Pass the color of the panel behind the toast or a representative backdrop sample. A translucent fill over the refracted interior keeps the text readable when the actual pixels vary across the label. The host controls position and timeout.
+
+```rust
+use rust_glass::prelude::*;
+use studio_glass::{ToastKind, draw_status_toast};
+
+fn draw_saved(ctx: &mut Context, panel: Color) {
+    let rect = Rect::from_center_size(ctx.screen.center(), vec2(240.0, 40.0));
+    draw_status_toast(ctx, Id::new("saved"), rect, "Changes saved", panel, ToastKind::Success);
+}
+```
+
+For a native overlay, `ToastColors::for_backdrop(panel, ToastKind::Warning)` returns the translucent `surface` and opaque `foreground` in sRGB. Use one sample per notification. The library does no screen capture or GPU readback.
+
 ### Inline Confirmation & Refractive Countdown Undo Bar
 
 ![Inline confirmation bar and countdown undo toast](docs/images/surfaces_and_feedback.png)
+
+Long confirmation messages wrap above the actions. Confirm and Cancel keep stable IDs when neighboring controls appear or disappear.
 
 ```rust
 match studio_confirm_bar(
@@ -202,7 +224,7 @@ Add `studio-glass` alongside `rust-glass` in your `Cargo.toml`:
 ```toml
 [dependencies]
 rust-glass = "0.5.1"
-studio-glass = { git = "https://github.com/anonyplus/studio-glass", tag = "v0.3.0" }
+studio-glass = { git = "https://github.com/anonyplus/studio-glass", tag = "v0.3.1" }
 ```
 
 ## Quick Start

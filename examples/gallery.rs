@@ -21,6 +21,7 @@ enum ShowcaseScene {
     SegmentsPickersInputs,
     NavAndRail,
     SurfacesFeedback,
+    StatusToasts,
     AnchorCollapsible,
     Palettes,
 }
@@ -98,6 +99,7 @@ impl App for GalleryApp {
             ShowcaseScene::TogglesSliders => self.draw_toggles_sliders(ctx, screen),
             ShowcaseScene::SegmentsPickersInputs => self.draw_segments_pickers_inputs(ctx, screen),
             ShowcaseScene::NavAndRail => self.draw_nav_and_rail(ctx, screen),
+            ShowcaseScene::StatusToasts => self.draw_status_toasts(ctx, screen),
             ShowcaseScene::SurfacesFeedback => self.draw_surfaces_feedback(ctx, screen),
             ShowcaseScene::AnchorCollapsible => self.draw_anchor_collapsible(ctx, screen),
             ShowcaseScene::Palettes => self.draw_palettes(ctx, screen),
@@ -465,6 +467,27 @@ impl GalleryApp {
         });
     }
 
+    fn draw_status_toasts(&mut self, ctx: &mut Context, screen: Rect) {
+        let w = screen.width() / 3.0;
+        for (i, backdrop) in [Color::BLACK, Color::WHITE, Color::gray(0.44)].into_iter().enumerate() {
+            let tile = Rect::from_min_size(vec2(screen.min.x + i as f32 * w, screen.min.y), vec2(w, screen.height()));
+            region(ctx, ("toast-bg", i), tile, |ui| {
+                let mut p = ui.painter();
+                p.fill(tile, 0.0, backdrop);
+                if i == 2 {
+                    for col in 0..12 {
+                        let strip = Rect::from_min_size(vec2(tile.min.x + col as f32 * w / 12.0, tile.min.y), vec2(w / 24.0, tile.height()));
+                        p.fill(strip, 0.0, Color::WHITE);
+                    }
+                }
+            });
+            for (j, (kind, message)) in [(ToastKind::Success, "Changes saved"), (ToastKind::Warning, "Microphone unavailable")].into_iter().enumerate() {
+                let rect = Rect::from_center_size(vec2(tile.center().x, tile.center().y + (j as f32 - 0.5) * 56.0), vec2(w - 36.0, 40.0));
+                draw_status_toast(ctx, Id::new(("toast", i, j)), rect, message, backdrop, kind);
+            }
+        }
+    }
+
     fn draw_surfaces_feedback(&mut self, ctx: &mut Context, screen: Rect) {
         region(ctx, "sc-fb", screen.shrink(22.0), |ui| {
             ui.spacing = 12.0;
@@ -631,6 +654,9 @@ fn capture_scene(
 }
 
 fn run_capture(out_dir: &Path) -> Result<(), String> {
+    let mut toasts = GalleryApp { scene: ShowcaseScene::StatusToasts, ..Default::default() };
+    capture_scene(out_dir, "adaptive_toasts.png", 834, 154, &mut toasts, false)?;
+
     // 1. Hero GPU Glass Refraction Showcase — Monochrome Black & White (Dark + Light!)
     let mut ref_dark = GalleryApp {
         scene: ShowcaseScene::GlassRefraction,

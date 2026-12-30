@@ -26,7 +26,7 @@ pub use controls::{
     studio_picker, studio_picker_id, studio_search_input, studio_segment, studio_segment_id,
     studio_slider, studio_slider_id, studio_text_input, studio_toggle, studio_toggle_id,
 };
-pub use feedback::{ConfirmOutcome, UndoBarAction, draw_undo_toast_bar, studio_confirm_bar};
+pub use feedback::{ConfirmOutcome, ToastColors, ToastKind, UndoBarAction, draw_status_toast, draw_undo_toast_bar, studio_confirm_bar};
 pub use glass::{GlassOptics, draw_monochrome_optical_target, studio_glass_lens, studio_glass_panel};
 pub use layout::{
     centered_workspace, fixed_width_label, hairline, micro_section_label, pref_row, pref_row_h,
