@@ -31,6 +31,29 @@ pub fn studio_button(ui: &mut Ui, label: &str, style: StudioBtn) -> Response {
 /// Fixed minimum-width variant of [`studio_button`] so dynamic labels keep a rock-solid width.
 pub fn studio_button_min_w(ui: &mut Ui, label: &str, style: StudioBtn, min_w: f32) -> Response {
     let id = ui.next_id();
+    studio_button_inner(ui, id, label, style, min_w)
+}
+
+/// Keyed variant of [`studio_button_min_w`] whose hover/press spring state stays intact
+/// when conditional sibling widgets mount or unmount in the same row.
+pub fn studio_button_id(
+    ui: &mut Ui,
+    id_key: impl std::hash::Hash,
+    label: &str,
+    style: StudioBtn,
+    min_w: f32,
+) -> Response {
+    let id = ui.make_id(("studio-btn", id_key));
+    studio_button_inner(ui, id, label, style, min_w)
+}
+
+fn studio_button_inner(
+    ui: &mut Ui,
+    id: Id,
+    label: &str,
+    style: StudioBtn,
+    min_w: f32,
+) -> Response {
     let txt_style = TextStyle::new(12.0).weight(if style == StudioBtn::Primary {
         Weight::Semibold
     } else {
@@ -193,6 +216,17 @@ pub fn studio_badge(ui: &mut Ui, text: &str, tint: Color) {
 /// - Smooth bevelled crystal sliding actuator cap (no duplicate vertical bar inside the knob!)
 pub fn studio_toggle(ui: &mut Ui, on: &mut bool) -> bool {
     let id = ui.next_id();
+    studio_toggle_inner(ui, id, on)
+}
+
+/// Keyed variant of [`studio_toggle`] whose animation state stays intact even when
+/// sibling controls conditionally mount or unmount before it in the same row.
+pub fn studio_toggle_id(ui: &mut Ui, id_key: impl std::hash::Hash, on: &mut bool) -> bool {
+    let id = ui.make_id(("studio-toggle", id_key));
+    studio_toggle_inner(ui, id, on)
+}
+
+fn studio_toggle_inner(ui: &mut Ui, id: Id, on: &mut bool) -> bool {
     let rect = ui.allocate_fixed(vec2(46.0, 22.0));
     let r = ui.interact(id, rect, Sense::Click);
     if r.hovered || r.held {
@@ -314,6 +348,31 @@ pub fn studio_slider(
     tint: Color,
 ) -> bool {
     let id = ui.next_id();
+    studio_slider_inner(ui, id, val, range, width, tint)
+}
+
+/// Keyed variant of [`studio_slider`] whose hover/drag animation stays intact even when
+/// sibling controls mount or unmount before it in the same row.
+pub fn studio_slider_id(
+    ui: &mut Ui,
+    id_key: impl std::hash::Hash,
+    val: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    width: f32,
+    tint: Color,
+) -> bool {
+    let id = ui.make_id(("studio-slider", id_key));
+    studio_slider_inner(ui, id, val, range, width, tint)
+}
+
+fn studio_slider_inner(
+    ui: &mut Ui,
+    id: Id,
+    val: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    width: f32,
+    tint: Color,
+) -> bool {
     let rect = ui.allocate_fixed(vec2(width, 26.0));
     let r = ui.interact(id, rect, Sense::Drag);
     if r.hovered || r.held {
@@ -343,7 +402,7 @@ pub fn studio_slider(
     let norm = ((*val - min_v) / span).clamp(0.0, 1.0);
     let hov = ui
         .ctx
-        .animate_bool(id.with("h"), r.hovered || r.held, Tuning::new(0.12, 1.0));
+        .animate_bool(id.with("h"), r.hovered || r.held, anim_tuning(0.12));
     let dark = ui.ctx.theme.dark;
     let pal = active_palette(ui.ctx);
     let cy = rect.center().y - 2.0;
@@ -423,10 +482,33 @@ pub fn studio_slider(
 /// Chamfered Glass Prism Selector (`30 px` tall, `6 px` chamfer) with a spring-gliding
 /// refractive crystal prism and glowing bottom accent rail.
 pub fn studio_segment(ui: &mut Ui, selected: &mut usize, labels: &[&str], width: f32) -> bool {
+    let id = ui.next_id();
+    studio_segment_inner(ui, id, selected, labels, width)
+}
+
+/// Keyed variant of [`studio_segment`] whose gliding prism keeps its spring state even
+/// when sibling controls conditionally appear or disappear in the same row.
+pub fn studio_segment_id(
+    ui: &mut Ui,
+    id_key: impl std::hash::Hash,
+    selected: &mut usize,
+    labels: &[&str],
+    width: f32,
+) -> bool {
+    let id = ui.make_id(("studio-segment", id_key));
+    studio_segment_inner(ui, id, selected, labels, width)
+}
+
+fn studio_segment_inner(
+    ui: &mut Ui,
+    id: Id,
+    selected: &mut usize,
+    labels: &[&str],
+    width: f32,
+) -> bool {
     if labels.is_empty() {
         return false;
     }
-    let id = ui.next_id();
     let n = labels.len();
     let h = CONTROL_HEIGHT;
     let pad = 3.0;
@@ -552,6 +634,30 @@ struct PickerMotion {
 /// Gliding Glass Picker (`30 px` chamfered trigger + `Order::Popup` glass dropdown with
 /// gliding prism highlight, keyboard navigation, and smooth zero-scrollbar wheel scrolling).
 pub fn studio_picker(ui: &mut Ui, selected: &mut usize, options: &[&str], width: f32) -> bool {
+    let id = ui.next_id();
+    studio_picker_inner(ui, id, selected, options, width)
+}
+
+/// Keyed variant of [`studio_picker`] whose open/highlight state persists even when
+/// sibling controls conditionally mount or unmount before it.
+pub fn studio_picker_id(
+    ui: &mut Ui,
+    id_key: impl std::hash::Hash,
+    selected: &mut usize,
+    options: &[&str],
+    width: f32,
+) -> bool {
+    let id = ui.make_id(("studio-picker", id_key));
+    studio_picker_inner(ui, id, selected, options, width)
+}
+
+fn studio_picker_inner(
+    ui: &mut Ui,
+    id: Id,
+    selected: &mut usize,
+    options: &[&str],
+    width: f32,
+) -> bool {
     if options.is_empty() {
         return false;
     }
@@ -559,7 +665,6 @@ pub fn studio_picker(ui: &mut Ui, selected: &mut usize, options: &[&str], width:
         *selected = 0;
     }
 
-    let id = ui.next_id();
     let h = CONTROL_HEIGHT;
     let rect = ui.allocate_fixed(vec2(width, h));
     let r = ui.interact(id, rect, Sense::Click);
@@ -602,7 +707,7 @@ pub fn studio_picker(ui: &mut Ui, selected: &mut usize, options: &[&str], width:
 
     let hov = ui
         .ctx
-        .animate_bool(id.with("h"), r.hovered || is_open, Tuning::new(0.11, 1.0));
+        .animate_bool(id.with("h"), r.hovered || is_open, anim_tuning(0.11));
     let dark = ui.ctx.theme.dark;
     let pal = active_palette(ui.ctx);
     let accent = pal.accent;
@@ -1170,5 +1275,182 @@ pub fn studio_palette_swatches(ui: &mut Ui, selected: &mut StudioPalette, dark: 
             p.fill(rail, 1.0, pal.accent);
         }
     }
+    changed
+}
+
+/// Architectural 2×3 Glass Anchor Matrix (`52 px` tall, `6 px` chamfer) with a 2D
+/// spring-gliding refractive crystal prism — ideal for screen corner/edge home positions
+/// (Top-Left, Top, Top-Right, Bottom-Left, Bottom, Bottom-Right).
+pub fn studio_anchor_grid(
+    ui: &mut Ui,
+    id_key: impl std::hash::Hash,
+    selected: &mut usize,
+    labels: &[&str; 6],
+    width: f32,
+) -> bool {
+    let id = ui.make_id(("studio-anchor-grid", id_key));
+    let h = 52.0f32;
+    let pad = 4.0f32;
+    let gap = 3.0f32;
+    let rect = ui.allocate_fixed(vec2(width.max(156.0), h));
+    let dark = ui.ctx.theme.dark;
+    let pal = active_palette(ui.ctx);
+    let accent = pal.accent;
+
+    let cell_w = ((rect.width() - pad * 2.0 - gap * 2.0) / 3.0).max(24.0);
+    let cell_h = ((rect.height() - pad * 2.0 - gap) / 2.0).max(16.0);
+
+    let cell_rect = |idx: usize| -> Rect {
+        let r = idx / 3;
+        let c = idx % 3;
+        Rect::from_min_size(
+            vec2(
+                rect.min.x + pad + c as f32 * (cell_w + gap),
+                rect.min.y + pad + r as f32 * (cell_h + gap),
+            ),
+            vec2(cell_w, cell_h),
+        )
+    };
+
+    let mut changed = false;
+    let mut hovered_idx: Option<usize> = None;
+    for idx in 0..6 {
+        let cr = cell_rect(idx);
+        let resp = ui.interact(id.with(("cell", idx)), cr, Sense::Click);
+        if resp.hovered || resp.held {
+            ui.ctx.cursor = Cursor::Pointer;
+            hovered_idx = Some(idx);
+        }
+        if resp.clicked && *selected != idx {
+            *selected = idx;
+            changed = true;
+        }
+    }
+
+    let sel = (*selected).min(5);
+    let target = cell_rect(sel).center() - rect.min;
+    let mut sx: Spring = ui
+        .ctx
+        .try_get(id.with("gx"))
+        .unwrap_or_else(|| Spring::new(target.x));
+    let mut sy: Spring = ui
+        .ctx
+        .try_get(id.with("gy"))
+        .unwrap_or_else(|| Spring::new(target.y));
+    let moving_x = sx.step_within(target.x, anim_tuning(0.15), ui.ctx.dt, 0.05);
+    let moving_y = sy.step_within(target.y, anim_tuning(0.15), ui.ctx.dt, 0.05);
+    if moving_x || moving_y {
+        ui.ctx.request_repaint();
+    }
+    ui.ctx.set(id.with("gx"), sx);
+    ui.ctx.set(id.with("gy"), sy);
+
+    // Outer recessed architectural bay with subtle horizontal midpoint screen-horizon rule
+    {
+        let mut p = ui.painter();
+        p.fill(
+            rect,
+            6.0,
+            pal.surface_tint.alpha(if dark { 0.042 } else { 0.048 }),
+        );
+        p.stroke(
+            rect,
+            6.0,
+            1.0,
+            pal.border_tint.alpha(if dark { 0.11 } else { 0.13 }),
+        );
+        let mid_y = rect.center().y;
+        p.line(
+            vec2(rect.min.x + 8.0, mid_y),
+            vec2(rect.max.x - 8.0, mid_y),
+            1.0,
+            pal.border_tint.alpha(if dark { 0.055 } else { 0.065 }),
+        );
+        if let Some(hi) = hovered_idx
+            && hi != sel
+        {
+            p.fill(
+                cell_rect(hi),
+                4.5,
+                pal.surface_tint.alpha(if dark { 0.05 } else { 0.045 }),
+            );
+        }
+    }
+
+    // 2D spring-gliding refractive glass prism matching `studio_segment` & `top_glass_nav`
+    let prism_rect = Rect::from_center_size(
+        rect.min + vec2(sx.value, sy.value),
+        vec2(cell_w, cell_h),
+    );
+    let mat = Material {
+        refraction: 14.0,
+        depth: 7.0,
+        dispersion: 0.30,
+        blur: 1.8,
+        haze: 0.0,
+        rim: 0.78,
+        rim_width: 0.85,
+        shadow: 0.10,
+        shadow_radius: 6.0,
+        shadow_y: 2.0,
+        tint: Some(if dark {
+            pal.surface_tint.alpha(0.11)
+        } else {
+            Color::WHITE.alpha(0.72)
+        }),
+        ..Material::CLEAR
+    };
+    ui.glass(id.with("prism"), prism_rect, 4.5, mat, false);
+
+    let layouts: Vec<_> = labels
+        .iter()
+        .enumerate()
+        .map(|(i, lbl)| {
+            let st = TextStyle::new(10.5).weight(if i == sel {
+                Weight::Semibold
+            } else {
+                Weight::Medium
+            });
+            ui.layout_text(lbl, &st)
+        })
+        .collect();
+
+    let text_active = ui.surface.text_color();
+    let text_muted = ui.surface.secondary_color();
+    {
+        let mut p = ui.painter();
+        p.stroke(
+            prism_rect,
+            4.5,
+            0.9,
+            pal.spec_tint.alpha(if dark { 0.24 } else { 0.55 }),
+        );
+        // Subtle glowing edge indicator showing whether Top or Bottom anchor is active
+        let rail_y = if sel < 3 {
+            prism_rect.min.y + 1.4
+        } else {
+            prism_rect.max.y - 2.4
+        };
+        let rail_w = (cell_w * 0.42).clamp(14.0, 26.0);
+        let rail = Rect::from_min_size(
+            vec2(prism_rect.center().x - rail_w * 0.5, rail_y),
+            vec2(rail_w, 1.8),
+        );
+        p.shadow(rail.expand(1.5), 1.0, 4.0, accent.alpha(0.45));
+        p.fill(rail, 0.9, accent);
+
+        for (i, layout) in layouts.iter().enumerate() {
+            let cr = cell_rect(i);
+            let col = if i == sel {
+                text_active
+            } else if hovered_idx == Some(i) {
+                text_active.fade(0.82)
+            } else {
+                text_muted.fade(0.66)
+            };
+            p.text_centered(cr, layout, col, 1.0);
+        }
+    }
+
     changed
 }

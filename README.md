@@ -143,6 +143,26 @@ studio_row(ui, 30.0, |ui| {
 });
 ```
 
+### 2D Gliding Anchor Matrix & Spring Collapsible Sections
+
+A 2×3 glass anchor matrix (`studio_anchor_grid`) with a 2D spring-gliding refractive prism, paired with smooth height-clipped `studio_collapsible` disclosures and keyed `studio_toggle_id` switches that never lose spring animation when siblings appear or disappear.
+
+![2D gliding glass anchor grid and collapsible disclosure](docs/images/anchor_and_collapsible.png)
+
+```rust
+pref_row_h(ui, 54.0, "Floating home anchor", |ui| {
+    studio_anchor_grid(ui, "home", &mut anchor, &["TL", "Top", "TR", "BL", "Bot", "BR"], 196.0);
+});
+pref_row(ui, "Show advanced options", |ui| {
+    studio_toggle_id(ui, "adv-toggle", &mut open);
+});
+studio_collapsible(ui, "adv-section", open, |ui| {
+    pref_row(ui, "Hide from screen capture", |ui| {
+        studio_toggle_id(ui, "hide-ss", &mut hide_ss);
+    });
+});
+```
+
 ### Inline Confirmation & Refractive Countdown Undo Bar
 
 ![Inline confirmation bar and countdown undo toast](docs/images/surfaces_and_feedback.png)
@@ -182,7 +202,7 @@ Add `studio-glass` alongside `rust-glass` in your `Cargo.toml`:
 ```toml
 [dependencies]
 rust-glass = "0.5.1"
-studio-glass = { git = "https://github.com/anonyplus/studio-glass", tag = "v0.2.0" }
+studio-glass = { git = "https://github.com/anonyplus/studio-glass", tag = "v0.3.0" }
 ```
 
 ## Quick Start

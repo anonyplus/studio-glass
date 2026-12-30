@@ -21,6 +21,7 @@ enum ShowcaseScene {
     SegmentsPickersInputs,
     NavAndRail,
     SurfacesFeedback,
+    AnchorCollapsible,
     Palettes,
 }
 
@@ -35,6 +36,8 @@ struct GalleryApp {
     slider_a: f32,
     slider_b: f32,
     segment_idx: usize,
+    anchor_idx: usize,
+    collapsible_open: bool,
     picker_idx: usize,
     search_text: String,
     plain_text: String,
@@ -59,9 +62,11 @@ impl Default for GalleryApp {
             slider_a: 0.72,
             slider_b: 0.38,
             segment_idx: 1,
+            anchor_idx: 1,
+            collapsible_open: true,
             picker_idx: 1,
             search_text: String::new(),
-            plain_text: "studio-glass-0.2".into(),
+            plain_text: "studio-glass-0.3".into(),
             secret_text: "sk-demo-token".into(),
             info_open: false,
             show_confirm: true,
@@ -94,6 +99,7 @@ impl App for GalleryApp {
             ShowcaseScene::SegmentsPickersInputs => self.draw_segments_pickers_inputs(ctx, screen),
             ShowcaseScene::NavAndRail => self.draw_nav_and_rail(ctx, screen),
             ShowcaseScene::SurfacesFeedback => self.draw_surfaces_feedback(ctx, screen),
+            ShowcaseScene::AnchorCollapsible => self.draw_anchor_collapsible(ctx, screen),
             ShowcaseScene::Palettes => self.draw_palettes(ctx, screen),
         }
     }
@@ -112,7 +118,7 @@ impl GalleryApp {
                     TextStyle::new(14.5).weight(Weight::Semibold),
                     ui.surface.text_color(),
                 );
-                studio_badge(ui, "v0.2", ui.ctx.theme.accent);
+                studio_badge(ui, "v0.3", ui.ctx.theme.accent);
             });
 
             let nav_w = 88.0 * 4.0 + 8.0;
@@ -480,6 +486,40 @@ impl GalleryApp {
         );
     }
 
+    fn draw_anchor_collapsible(&mut self, ctx: &mut Context, screen: Rect) {
+        region(ctx, "sc-ac", screen.shrink(18.0), |ui| {
+            studio_surface_id(ui, "sc-ac-card", vec2(16.0, 14.0), |ui| {
+                ui.spacing = 10.0;
+                micro_section_label(ui, "2D Gliding Glass Anchor Grid & Collapsible Section");
+                pref_row_h(ui, 54.0, "Floating home anchor", |ui| {
+                    studio_anchor_grid(
+                        ui,
+                        "demo-anchor",
+                        &mut self.anchor_idx,
+                        &["TL", "Top", "TR", "BL", "Bot", "BR"],
+                        196.0,
+                    );
+                });
+                hairline(ui);
+                pref_row(ui, "Expandable advanced options", |ui| {
+                    if studio_toggle_id(ui, "demo-col-tog", &mut self.collapsible_open) {
+                        ui.ctx.request_relayout();
+                    }
+                });
+                studio_collapsible(ui, "demo-col", self.collapsible_open, |ui| {
+                    ui.spacing = 8.0;
+                    hairline(ui);
+                    pref_row(ui, "Hide from screenshots & screen shares", |ui| {
+                        studio_toggle_id(ui, "demo-hide-ss", &mut self.toggle_a);
+                    });
+                    pref_row(ui, "Live status caption under indicator", |ui| {
+                        studio_toggle_id(ui, "demo-cap-tog", &mut self.toggle_b);
+                    });
+                });
+            });
+        });
+    }
+
     fn draw_palettes(&mut self, ctx: &mut Context, screen: Rect) {
         let pad = 16.0;
         let gap = 12.0;
@@ -666,6 +706,14 @@ fn run_capture(out_dir: &Path) -> Result<(), String> {
     };
     capture_scene(out_dir, "surfaces_and_feedback.png", 740, 194, &mut fb, false)?;
 
+    let mut ac = GalleryApp {
+        scene: ShowcaseScene::AnchorCollapsible,
+        palette_kind: StudioPalette::Monochrome,
+        dark: true,
+        ..Default::default()
+    };
+    capture_scene(out_dir, "anchor_and_collapsible.png", 640, 276, &mut ac, false)?;
+
     // 4. Monochrome Default + Optional Tinted Palettes (Dark & Light)
     let mut pal = GalleryApp {
         scene: ShowcaseScene::Palettes,
@@ -679,6 +727,10 @@ fn run_capture(out_dir: &Path) -> Result<(), String> {
 }
 
 fn main() -> Result<(), String> {
+    #[cfg(windows)]
+    if std::env::var_os("WGPU_BACKEND").is_none() {
+        unsafe { std::env::set_var("WGPU_BACKEND", "dx12") };
+    }
     let args: Vec<String> = std::env::args().collect();
     if let Some(pos) = args.iter().position(|a| a == "--capture") {
         let dir = args

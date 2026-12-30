@@ -5,7 +5,7 @@
 //! - [`silent_scroll`]: spring-damped zero-scrollbar scroll area with soft edge dissolution
 //! - [`hairline`], [`micro_section_label`], and [`fixed_width_label`]
 
-use crate::theme::active_palette;
+use crate::theme::{active_palette, anim_tuning};
 use rust_glass::paint::Feather;
 use rust_glass::prelude::*;
 
@@ -239,4 +239,81 @@ pub fn silent_scroll<R>(
     }
     ui.ctx.set(id, st);
     out
+}
+
+/// Spring-animated expandable / collapsible section (`0 px` when closed, smooth clipped height
+/// and opacity reveal when opening or closing — zero 1-frame snap or layout pop!).
+pub fn studio_collapsible(
+    ui: &mut Ui,
+    id_key: impl std::hash::Hash,
+    open: bool,
+    f: impl FnOnce(&mut Ui),
+) {
+    let id = ui.make_id(("studio-collapsible", id_key));
+    let mut sp: Spring = ui
+        .ctx
+        .try_get(id.with("sp"))
+        .unwrap_or_else(|| Spring::new(if open { 1.0 } else { 0.0 }));
+    let target = if open { 1.0 } else { 0.0 };
+    if sp.step_within(target, anim_tuning(0.15), ui.ctx.dt, 0.004) {
+        ui.ctx.request_repaint();
+    }
+    ui.ctx.set(id.with("sp"), sp);
+
+    let t = sp.value.clamp(0.0, 1.0);
+    if !open && t <= 0.01 {
+        return;
+    }
+
+    let w = ui.available_width();
+    let gap = if ui.used().height() > 0.0 {
+        ui.spacing
+    } else {
+        0.0
+    };
+    let start_y = ui.cursor.y + gap;
+    let body_max = Rect {
+        min: vec2(ui.cursor.x, start_y),
+        max: vec2((ui.cursor.x + w).max(ui.cursor.x + 1.0), start_y + 1.0e5),
+    };
+
+    let prev_h: f32 = ui.ctx.try_get(id.with("h")).unwrap_or(0.0);
+    let measuring_first_frame = prev_h <= 1.0 && t < 0.995;
+    let clip_h = if t >= 0.995 {
+        1.0e5
+    } else if measuring_first_frame {
+        0.0
+    } else {
+        (prev_h * t).max(1.0)
+    };
+
+    let old_clip = ui.clip;
+    let old_opacity = ui.opacity;
+    if clip_h < 1.0e4 {
+        let clip_r = Rect::from_min_size(vec2(ui.cursor.x - 16.0, start_y), vec2(w + 32.0, clip_h));
+        ui.clip = ui.clip.intersect(clip_r);
+    }
+    ui.opacity = if measuring_first_frame {
+        0.0
+    } else {
+        old_opacity * (0.08 + 0.92 * t).clamp(0.0, 1.0)
+    };
+
+    let (_, used) = ui.in_rect_sized(id.with("body"), body_max, f);
+
+    ui.clip = old_clip;
+    ui.opacity = old_opacity;
+
+    let full_h = used.y.max(0.0);
+    if (full_h - prev_h).abs() > 0.5 {
+        ui.ctx.set(id.with("h"), full_h);
+    }
+    let alloc_h = if t >= 0.995 {
+        full_h
+    } else {
+        (full_h * t).max(0.0)
+    };
+    if alloc_h > 0.0 {
+        let _ = ui.allocate_min(vec2(w, alloc_h), vec2(w.min(120.0), alloc_h));
+    }
 }
