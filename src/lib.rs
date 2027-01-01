@@ -21,10 +21,12 @@ pub mod nav;
 pub mod theme;
 
 pub use controls::{
-    StudioBtn, studio_anchor_grid, studio_badge, studio_button, studio_button_id,
-    studio_button_min_w, studio_info_button, studio_palette_swatches, studio_password_input,
-    studio_picker, studio_picker_id, studio_search_input, studio_segment, studio_segment_id,
-    studio_shortcut_id, studio_slider, studio_slider_id, studio_text_input, studio_toggle, studio_toggle_id,
+    ParetoChartConfig, ParetoPoint, StudioBtn, studio_anchor_grid, studio_badge, studio_button,
+    studio_button_id, studio_button_min_w, studio_info_button, studio_label_tip,
+    studio_palette_swatches, studio_pareto_chart, studio_password_input, studio_picker,
+    studio_picker_id, studio_progress_bar, studio_search_input, studio_segment, studio_segment_id,
+    studio_shortcut_id, studio_slider, studio_slider_id, studio_text_input, studio_toggle,
+    studio_toggle_id,
 };
 pub use feedback::{ConfirmOutcome, ToastColors, ToastKind, UndoBarAction, draw_status_toast, draw_undo_toast_bar, studio_confirm_bar};
 pub use glass::{GlassOptics, draw_monochrome_optical_target, studio_glass_lens, studio_glass_panel};
@@ -34,9 +36,10 @@ pub use layout::{
 };
 pub use nav::{split_rail_item, top_glass_nav};
 pub use theme::{
-    PaletteSpec, StudioPalette, accent_secondary, active_anim_speed, active_palette,
-    active_palette_kind, anim_tuning, draw_studio_canvas, palette, palette_accent_rgb,
-    set_active_palette, set_anim_speed, sync_studio_theme,
+    PRISM_SPECTRUM, PaletteSpec, StudioPalette, accent_secondary, active_anim_speed,
+    active_palette, active_palette_kind, anim_tuning, draw_prism_catchlight, draw_studio_canvas,
+    palette, palette_accent_rgb, set_active_palette, set_anim_speed, studio_glass_frost,
+    studio_glass_material, studio_liquidity, sync_studio_theme,
 };
 
 /// Re-exports the complete `studio-glass` component surface.

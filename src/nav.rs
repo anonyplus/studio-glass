@@ -1,7 +1,9 @@
 //! Navigation primitives: horizontal gliding glass prism deck ([`top_glass_nav`]) and
 //! numbered architectural split-rail index items ([`split_rail_item`]).
 
-use crate::theme::{active_palette, anim_tuning};
+use crate::theme::{
+    active_palette, anim_tuning, draw_prism_catchlight, studio_glass_material, studio_liquidity,
+};
 use rust_glass::Painter;
 use rust_glass::context::{Cursor, Sense};
 use rust_glass::paint::Feather;
@@ -121,8 +123,8 @@ pub fn top_glass_nav(ui: &mut Ui, selected: &mut usize, labels: &[&str], item_w:
     };
     moving |= st.lift.step(want_lift as u32 as f32, lift_tuning, dt);
 
-    let liquidity = ui.ctx.theme.blob.liquidity.clamp(0.0, 1.0);
-    let chase_tuning = Tuning::new(0.24 + 0.14 * liquidity, 1.0);
+    let liquidity = studio_liquidity(ui.ctx);
+    let chase_tuning = Tuning::new(0.22 + 0.14 * liquidity, 1.0);
     moving |= st
         .chase
         .step_within(st.pos.velocity.abs(), chase_tuning, dt, 2.0);
@@ -133,14 +135,19 @@ pub fn top_glass_nav(ui: &mut Ui, selected: &mut usize, labels: &[&str], item_w:
     ui.ctx.set(id, st);
 
     let lift = st.lift.value.clamp(0.0, 1.0);
-    let stretch = if !st.dragging {
-        0.0
+    let vel_norm = (st.pos.velocity.abs() / 680.0).clamp(0.0, 1.0);
+    // Stretch smoothly on BOTH drag acceleration AND fast click-to-glide velocity so
+    // the "Liquid stretch" slider visibly animates every tab transition!
+    let drag_stretch = if st.dragging {
+        let accel = st.chase.velocity / 1100.0;
+        (0.06 + 0.11 * liquidity) * (accel / 1.6).tanh() * lift
     } else {
-        let accel = st.chase.velocity / 1350.0;
-        (0.06 + 0.08 * liquidity) * (accel / 1.8).tanh() * lift
+        0.0
     };
-    let sx = (1.0 + stretch).clamp(0.92, 1.12);
-    let sy = (1.0 / sx.sqrt()).clamp(0.95, 1.06);
+    let glide_stretch = (0.04 + 0.12 * liquidity) * vel_norm * (0.45 + 0.55 * lift);
+    let stretch = drag_stretch + glide_stretch;
+    let sx = (1.0 + stretch).clamp(0.92, 1.16);
+    let sy = (1.0 / sx.sqrt()).clamp(0.93, 1.06);
 
     let drop_size = vec2(
         item_w * (1.0 + 0.03 * lift) * sx,
@@ -183,45 +190,15 @@ pub fn top_glass_nav(ui: &mut Ui, selected: &mut usize, labels: &[&str], item_w:
         );
     }
 
-    let mut rest_mat = Material {
-        refraction: 20.0,
-        depth: 11.0,
-        outer_refraction: 3.0,
-        outer_depth: 3.0,
-        dispersion: 0.48,
-        blur: 1.8,
-        haze: 0.0,
-        saturation: 1.24,
-        light_range: (0.14, 1.0),
-        dark_range: (0.06, 0.94),
-        rim: 0.82,
-        rim_width: 0.95,
-        rim_base: 0.28,
-        dark_edge: 0.24,
-        edge_sides: 0.3,
-        inner_glow: 0.20,
-        shadow: 0.12,
-        shadow_radius: 9.0,
-        shadow_y: 3.0,
-        tint: Some(if dark > 0.5 {
-            pal.surface_tint.alpha(0.095)
-        } else {
-            Color::WHITE.alpha(0.64)
-        }),
-        glass_tint_response: 0.35,
-        ..Material::CLEAR
-    };
-    let mut blob_mat = ui.ctx.theme.blob;
-    blob_mat.refraction = 28.0;
-    blob_mat.depth = 12.0;
-    blob_mat.pinch = 4.2;
+    let mut rest_mat = studio_glass_material(ui.ctx, 20.0, 11.0, lift, vel_norm);
+    rest_mat.light_range = (0.14, 1.0);
+    rest_mat.dark_range = (0.06, 0.94);
+    rest_mat.edge_sides = 0.3;
+    let mut blob_mat = studio_glass_material(ui.ctx, 28.0, 12.0, 1.0, vel_norm.max(0.55));
+    blob_mat.pinch = 3.2 + 2.2 * liquidity;
     blob_mat.pinch_width = 14.0;
-    blob_mat.dispersion = 1.28;
-    blob_mat.across_dispersion = 0.65;
-    blob_mat.rim = 0.90;
-    blob_mat.shadow = 0.16;
-    blob_mat.shadow_radius = 12.0;
-    blob_mat.shadow_y = 4.0;
+    blob_mat.dispersion = 0.85 + 0.65 * liquidity;
+    blob_mat.across_dispersion = 0.42 + 0.36 * liquidity;
 
     rest_mat = rest_mat.lerp(&blob_mat, lift);
     let mut lens = Glass::new(drop_rect, 6.0, rest_mat);
@@ -288,6 +265,17 @@ pub fn top_glass_nav(ui: &mut Ui, selected: &mut usize, labels: &[&str], item_w:
     p.with_mask(outside, |p| draw_labels(p, quiet_col.fade(0.84), 1.0));
 
     p.glass(&lens);
+    draw_prism_catchlight(
+        &mut p,
+        drop_rect,
+        8.0,
+        false,
+        if dark > 0.5 {
+            0.20 + 0.45 * (lift * 0.6 + vel_norm * 0.6).min(1.0)
+        } else {
+            0.14 + 0.34 * (lift * 0.6 + vel_norm * 0.6).min(1.0)
+        },
+    );
 
     let rail_w = (drop_rect.width() * 0.38).clamp(18.0, 36.0);
     let rail_r = Rect::from_center_size(
@@ -343,20 +331,10 @@ pub fn split_rail_item(
     let accent = pal.accent;
 
     if on_t > 0.04 {
-        let mat = Material {
-            refraction: 14.0,
-            depth: 7.0,
-            dispersion: 0.28,
-            blur: 2.5,
-            haze: 0.0,
-            rim: 0.65 * on_t,
-            rim_width: 0.85,
-            shadow: 0.08 * on_t,
-            shadow_radius: 8.0,
-            shadow_y: 2.0,
-            tint: Some(accent.alpha(if dark { 0.12 } else { 0.10 } * on_t)),
-            ..Material::CLEAR
-        };
+        let mut mat = studio_glass_material(ui.ctx, 14.0, 7.0, 0.25 * on_t, 0.0);
+        mat.rim *= on_t;
+        mat.shadow *= on_t;
+        mat.tint = Some(accent.alpha(if dark { 0.11 } else { 0.09 } * on_t));
         ui.glass(id.with("g"), rect, 8.0, mat, false);
     }
 
@@ -386,6 +364,7 @@ pub fn split_rail_item(
     }
     if on_t > 0.04 {
         p.stroke(rect, 8.0, 1.0, accent.alpha(0.32 * on_t));
+        draw_prism_catchlight(&mut p, rect, 12.0, false, (0.14 + 0.16 * hov_t) * on_t);
         let bar_h = 18.0 * on_t;
         let bar_r =
             Rect::from_center_size(vec2(rect.min.x + 2.5, rect.center().y), vec2(2.6, bar_h));

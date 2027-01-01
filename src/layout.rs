@@ -5,7 +5,7 @@
 //! - [`silent_scroll`]: spring-damped zero-scrollbar scroll area with soft edge dissolution
 //! - [`hairline`], [`micro_section_label`], and [`fixed_width_label`]
 
-use crate::theme::{active_palette, anim_tuning};
+use crate::theme::{active_palette, anim_tuning, studio_glass_frost};
 use rust_glass::paint::Feather;
 use rust_glass::prelude::*;
 
@@ -123,9 +123,24 @@ fn studio_surface_inner<R>(ui: &mut Ui, id: Id, pad: Vec2, f: impl FnOnce(&mut U
         .layer(Id::new("page-card-backings"), rust_glass::context::Order::Background);
     let dark = ui.ctx.theme.dark;
     let pal = active_palette(ui.ctx);
-    let fill_col = pal.surface_tint.alpha(if dark { 0.032 } else { 0.028 });
-    let stroke_col = pal.border_tint.alpha(if dark { 0.082 } else { 0.080 });
-    let top_spec = pal.spec_tint.alpha(if dark { 0.11 } else { 0.55 });
+    let frost = studio_glass_frost(ui.ctx);
+    // Subtly couple card surface opacity & specular crispness to system-wide Glass Frost
+    // so every card shares the same material family as gliding glass prisms.
+    let fill_col = pal.surface_tint.alpha(if dark {
+        0.024 + frost * 0.038
+    } else {
+        0.022 + frost * 0.034
+    });
+    let stroke_col = pal.border_tint.alpha(if dark {
+        0.072 + frost * 0.048
+    } else {
+        0.072 + frost * 0.045
+    });
+    let top_spec = pal.spec_tint.alpha(if dark {
+        0.09 + frost * 0.08
+    } else {
+        0.48 + frost * 0.24
+    });
     let clip = ui.clip;
     let mask = ui.mask;
     let opacity = ui.opacity;
@@ -307,8 +322,14 @@ pub fn studio_collapsible(
     let full_h = used.y.max(0.0);
     if (full_h - prev_h).abs() > 0.5 {
         ui.ctx.set(id.with("h"), full_h);
+        if measuring_first_frame {
+            ui.ctx.request_repaint();
+        }
     }
-    let alloc_h = if t >= 0.995 {
+    let alloc_h = if measuring_first_frame {
+        // Avoid 1-frame empty vertical gap before first height measurement completes.
+        0.0
+    } else if t >= 0.995 {
         full_h
     } else {
         (full_h * t).max(0.0)

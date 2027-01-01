@@ -1,7 +1,7 @@
 //! Real GPU-refracting glass lenses, frosted floating panels, and monochrome optical targets
 //! powered by `rust-glass` shaders (`refraction`, `dispersion`, `blur`, `haze`, and Fresnel rims).
 
-use crate::theme::active_palette;
+use crate::theme::{active_palette, studio_glass_frost, studio_liquidity};
 use rust_glass::prelude::*;
 
 /// Tunable optical glass parameters for [`studio_glass_panel`] and [`studio_glass_lens`].
@@ -96,6 +96,30 @@ impl GlassOptics {
             ..Material::CLEAR
         }
     }
+    /// Convert into a `rust_glass::Material` calibrated for `dark` mode, active palette,
+    /// and the current system-wide `glass_tint` ("Glass frost") & `liquidity` settings.
+    pub fn to_material_for(self, ctx: &Context) -> Material {
+        let dark = ctx.theme.dark;
+        let pal = active_palette(ctx);
+        let frost = studio_glass_frost(ctx);
+        let liq = studio_liquidity(ctx);
+        let mut mat = self.to_material(dark, pal.surface_tint);
+        mat.blur = (self.blur + frost * 9.5).clamp(0.4, 20.0);
+        mat.haze = (self.haze + frost * 0.42).clamp(0.0, 0.85);
+        mat.dispersion = (self.dispersion + liq * 0.35).clamp(0.0, 1.8);
+        mat.refraction = (self.refraction + liq * 6.0).clamp(0.0, 44.0);
+        let extra_tint = if dark {
+            (self.tint_alpha + frost * 0.16).clamp(0.0, 0.42)
+        } else {
+            (self.tint_alpha * 2.0 + 0.14 + frost * 0.32).clamp(0.0, 0.85)
+        };
+        mat.tint = Some(if dark {
+            pal.surface_tint.alpha(extra_tint)
+        } else {
+            Color::WHITE.alpha(extra_tint)
+        });
+        mat
+    }
 }
 
 /// Paint a pure GPU-refracting glass lens at `rect` over whatever geometry sits underneath,
@@ -109,7 +133,7 @@ pub fn studio_glass_lens(
     let id = ui.make_id(("studio-glass-lens", id_key));
     let dark = ui.ctx.theme.dark;
     let pal = active_palette(ui.ctx);
-    let mat = optics.to_material(dark, pal.surface_tint);
+    let mat = optics.to_material_for(ui.ctx);
 
     let mut glass = Glass::new(rect, optics.corner, mat);
     glass.darkness = Some(if dark { 1.0 } else { 0.0 });

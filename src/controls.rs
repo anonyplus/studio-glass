@@ -7,7 +7,10 @@
 //! - [`studio_text_input`] / [`studio_search_input`] / [`studio_password_input`] (`30 px` chamfered inputs)
 //! - [`studio_badge`], [`studio_info_button`], and [`studio_palette_swatches`]
 
-use crate::theme::{StudioPalette, active_palette, anim_tuning, palette};
+use crate::theme::{
+    StudioPalette, active_palette, anim_tuning, draw_prism_catchlight, palette,
+    studio_glass_frost, studio_glass_material, studio_liquidity,
+};
 use rust_glass::context::{Cursor, Sense};
 use rust_glass::prelude::*;
 
@@ -22,8 +25,9 @@ pub fn studio_shortcut_id(
     width: f32,
 ) -> Response {
     let id = ui.make_id(("studio-shortcut", key));
-    let rect = ui.allocate_fixed(vec2(width.max(100.0), CONTROL_HEIGHT));
+    let rect = ui.allocate_fixed(vec2(width.max(120.0), CONTROL_HEIGHT));
     let response = ui.interact(id, rect, Sense::Click);
+    let unassigned = !recording && value.is_empty();
     let label = match (recording, value.is_empty()) {
         (true, true) => "Press keys…",
         (false, true) => "Unassigned",
@@ -31,25 +35,106 @@ pub fn studio_shortcut_id(
     };
     if response.hovered {
         ui.ctx.cursor = Cursor::Pointer;
-        let hint = if recording { "Cancel recording (Esc)" } else { "Click to record a shortcut" };
+        let hint = if recording {
+            "Click or press Esc to cancel recording"
+        } else {
+            "Click to record a new shortcut"
+        };
         tooltip(ui.ctx, id, rect, &format!("{label} · {hint}"));
     }
-    let hover = ui.ctx.animate_bool(id.with("hover"), response.hovered, anim_tuning(0.1));
-    let palette = active_palette(ui.ctx);
-    let accent = if recording { Color::hex(0xE8605C) } else { palette.accent };
+    let hover = ui
+        .ctx
+        .animate_bool(id.with("hover"), response.hovered, anim_tuning(0.10));
+    let press = ui
+        .ctx
+        .animate_bool(id.with("press"), response.held, anim_tuning(0.08));
+    let dark = ui.ctx.theme.dark;
+    let pal = active_palette(ui.ctx);
+    let rec_col = Color::hex(0xE8605C);
+    let accent = if recording { rec_col } else { pal.accent };
+    if recording {
+        ui.ctx.request_repaint();
+    }
+    let pulse = if recording {
+        0.55 + 0.45 * ((ui.ctx.time as f32) * 5.2).sin().abs()
+    } else {
+        1.0
+    };
+
     let fg = ui.surface.text_color();
-    let style = TextStyle::new(11.5).weight(Weight::Semibold);
-    let action = ui.layout_text(if recording { "Cancel" } else { "Record" }, &style);
-    let split = rect.max.x - action.size.x - 31.0;
-    let text = ui.layout_text(label, &style.truncate((split - rect.min.x - 16.0).max(1.0)));
+    let val_col = if recording {
+        rec_col
+    } else if unassigned {
+        ui.surface.secondary_color().fade(0.58)
+    } else {
+        fg
+    };
+    let val_style = TextStyle::new(11.6).weight(if unassigned {
+        Weight::Regular
+    } else {
+        Weight::Semibold
+    });
+    let act_style = TextStyle::new(11.2).weight(Weight::Medium);
+    let action = ui.layout_text(if recording { "Cancel" } else { "Record" }, &act_style);
+    let split = rect.max.x - action.size.x - 27.0;
+    let text = ui.layout_text(label, &val_style.truncate((split - rect.min.x - 14.0).max(1.0)));
     let center = rect.center().y;
+    let draw_r = if press > 0.01 {
+        rect.shrink(0.45 * press)
+    } else {
+        rect
+    };
+
+    let fill = if recording {
+        rec_col.alpha(if dark { 0.14 } else { 0.11 })
+    } else {
+        pal.surface_tint.alpha(if dark {
+            0.052 + 0.042 * hover
+        } else {
+            0.046 + 0.036 * hover
+        })
+    };
+    let border = if recording {
+        rec_col.alpha(0.68 + 0.22 * pulse)
+    } else {
+        pal.border_tint.alpha(if dark {
+            0.14 + 0.14 * hover
+        } else {
+            0.16 + 0.14 * hover
+        })
+    };
+
     let mut p = ui.painter();
-    p.fill(rect, 6.0, palette.surface_tint.alpha(0.055 + 0.045 * hover));
-    p.stroke(rect, 6.0, 1.0, accent.alpha(if recording { 0.8 } else { 0.2 + 0.24 * hover }));
-    p.fill(Rect::from_min_size(vec2(split, center - 8.0), vec2(1.0, 16.0)), 0.0, palette.border_tint.alpha(0.24));
-    p.text(vec2(rect.min.x + 9.0, center - text.size.y * 0.5), &text, fg);
-    p.fill(Rect::from_center_size(vec2(split + 11.0, center), vec2(6.0, 6.0)), Corner::Capsule, accent);
-    p.text(vec2(split + 20.0, center - action.size.y * 0.5), &action, fg);
+    p.fill(draw_r, 6.0, fill);
+    p.stroke(draw_r, 6.0, if recording { 1.25 } else { 1.0 }, border);
+    let spec = Rect::from_min_size(
+        vec2(draw_r.min.x + 7.0, draw_r.min.y + 0.6),
+        vec2((draw_r.width() - 14.0).max(0.0), 1.0),
+    );
+    p.fill(spec, 0.0, pal.spec_tint.alpha(if dark { 0.13 } else { 0.60 }));
+    if hover > 0.02 && !recording {
+        draw_prism_catchlight(&mut p, draw_r, 8.0, false, (if dark { 0.22 } else { 0.14 }) * hover);
+    }
+    p.fill(
+        Rect::from_min_size(vec2(split, center - 7.5), vec2(1.0, 15.0)),
+        0.0,
+        pal.border_tint.alpha(if dark { 0.18 } else { 0.16 }),
+    );
+    p.text(
+        vec2(draw_r.min.x + 9.0, center - text.size.y * 0.5),
+        &text,
+        val_col,
+    );
+    let dot_r = Rect::from_center_size(vec2(split + 9.5, center), vec2(5.5, 5.5));
+    if recording {
+        p.shadow(dot_r.expand(2.0), Corner::Capsule, 5.0, rec_col.alpha(0.55 * pulse));
+    }
+    p.fill(dot_r, Corner::Capsule, accent.alpha(if recording { pulse } else { 0.85 }));
+    p.text(
+        vec2(split + 17.5, center - action.size.y * 0.5),
+        &action,
+        fg.fade(if recording { 0.96 } else { 0.78 + 0.20 * hover }),
+    );
     response
 }
 
@@ -162,23 +247,37 @@ fn studio_button_inner(
     };
 
     {
+        let draw_r = if press > 0.01 {
+            rect.shrink(0.55 * press)
+        } else {
+            rect
+        };
         let mut p = ui.painter();
         if style == StudioBtn::Primary {
             p.shadow(
-                rect.expand(1.0),
+                draw_r.expand(1.0),
                 6.0,
                 7.0,
-                pal.accent.alpha(if dark { 0.22 + 0.10 * hov } else { 0.16 }),
+                pal.accent.alpha(if dark { 0.22 + 0.12 * hov } else { 0.16 + 0.08 * hov }),
             );
         }
-        p.fill(rect, 6.0, fill);
-        p.stroke(rect, 6.0, 1.0, border);
+        p.fill(draw_r, 6.0, fill);
+        p.stroke(draw_r, 6.0, 1.0, border);
         let spec = Rect::from_min_size(
-            vec2(rect.min.x + 6.0, rect.min.y + 0.6),
-            vec2((rect.width() - 12.0).max(0.0), 1.0),
+            vec2(draw_r.min.x + 6.0, draw_r.min.y + 0.6),
+            vec2((draw_r.width() - 12.0).max(0.0), 1.0),
         );
         p.fill(spec, 0.0, pal.spec_tint.alpha(spec_a));
-        p.text_centered(rect, &layout, text_col, 1.0);
+        // Subtle prismatic light catch on hover/press so even regular buttons feel tactile.
+        if hov > 0.02 && style != StudioBtn::Danger {
+            let prism_a = match style {
+                StudioBtn::Primary => if dark { 0.34 } else { 0.26 },
+                StudioBtn::Quiet => if dark { 0.22 } else { 0.14 },
+                StudioBtn::Danger => 0.0,
+            } * hov;
+            draw_prism_catchlight(&mut p, draw_r, 8.0, false, prism_a);
+        }
+        p.text_centered(draw_r, &layout, text_col, 1.0);
     }
 
     r
@@ -541,6 +640,20 @@ pub fn studio_segment_id(
     studio_segment_inner(ui, id, selected, labels, width)
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+struct SegmentMotion {
+    pos: Spring,
+    lift: Spring,
+    chase: Spring,
+    initialized: bool,
+    dragging: bool,
+    drag_offset: f32,
+    press_x: f32,
+    press_time: f64,
+    started_on_active: bool,
+    option_count: usize,
+}
+
 fn studio_segment_inner(
     ui: &mut Ui,
     id: Id,
@@ -559,43 +672,124 @@ fn studio_segment_inner(
     let h = CONTROL_HEIGHT;
     let pad = 3.0;
     let rect = ui.allocate_fixed(vec2(width, h));
-    let r = ui.interact(id, rect, Sense::Click);
+    let r = ui.interact(id, rect, Sense::Drag);
     if r.hovered || r.held {
         ui.ctx.cursor = Cursor::Pointer;
     }
 
+    let ox = rect.min.x + pad;
     let inner_w = (width - pad * 2.0).max(1.0);
     let item_w = inner_w / n as f32;
-    let before = *selected;
+    let center_for = |idx: usize| item_w * (idx as f32 + 0.5);
+    let nearest = |cx: f32| ((cx / item_w).floor().max(0.0) as usize).min(n - 1);
+    let lo = center_for(0);
+    let hi = center_for(n - 1);
 
-    if r.clicked
-        && let Some(pt) = r.pointer
-    {
-        let idx = (((pt.x - (rect.min.x + pad)) / item_w).floor().max(0.0) as usize).min(n - 1);
-        *selected = idx;
+    let mut st: SegmentMotion = ui.ctx.get(id.with("segm"));
+    if !st.initialized || reset || st.option_count != n {
+        st.pos = Spring::new(center_for(*selected));
+        st.lift = Spring::new(0.0);
+        st.chase = Spring::new(0.0);
+        st.dragging = false;
+        st.initialized = true;
+        st.option_count = n;
+    }
+
+    let before = *selected;
+    let mut drag_target: Option<f32> = None;
+    if r.held {
+        if let Some(pt) = r.pointer {
+            let local_x = pt.x - ox;
+            if r.pressed {
+                st.press_x = local_x;
+                st.press_time = ui.ctx.time;
+                st.dragging = false;
+                st.started_on_active = (local_x - st.pos.value).abs() < item_w * 0.54;
+                st.drag_offset = if st.started_on_active {
+                    local_x - st.pos.value
+                } else {
+                    0.0
+                };
+                *selected = nearest(local_x);
+            } else {
+                let moved = (local_x - st.press_x).abs();
+                let held_secs = ui.ctx.time - st.press_time;
+                let threshold = if st.started_on_active { 3.0 } else { 6.5 };
+                if !st.dragging && (moved >= threshold || held_secs >= 0.16) {
+                    st.dragging = true;
+                    if !st.started_on_active {
+                        st.drag_offset = 0.0;
+                    }
+                }
+            }
+            if st.dragging {
+                let raw = local_x - st.drag_offset;
+                let clamped = raw.clamp(lo, hi);
+                let over = (raw - clamped).clamp(-10.0, 10.0) * 0.28;
+                drag_target = Some(clamped + over);
+                *selected = nearest(clamped);
+            }
+        }
+    } else if st.dragging {
+        st.dragging = false;
+        *selected = nearest(st.pos.value);
     }
 
     let changed = *selected != before;
-    let target_x = item_w * (*selected as f32 + 0.5);
-    let mut pos: Spring = ui
-        .ctx
-        .try_get(id.with("pos"))
-        .unwrap_or_else(|| Spring::new(target_x));
-    if reset {
-        pos = Spring::new(target_x);
+    if changed && st.lift.value < 0.34 {
+        st.lift.value = 0.36;
     }
-    if pos.step_within(target_x, anim_tuning(0.15), ui.ctx.dt, 0.05) {
+
+    let dt = ui.ctx.dt;
+    let target_x = drag_target.unwrap_or_else(|| center_for(*selected));
+    let follow = if drag_target.is_some() {
+        anim_tuning(0.075)
+    } else {
+        anim_tuning(0.15)
+    };
+    let mut moving = st.pos.step_within(target_x, follow, dt, 0.05);
+    let far = (st.pos.value - target_x).abs() > item_w * 0.14;
+    let want_lift = st.dragging || (far && st.lift.value > 0.20);
+    moving |= st
+        .lift
+        .step(want_lift as u32 as f32, anim_tuning(0.13), dt);
+
+    let liq = studio_liquidity(ui.ctx);
+    moving |= st
+        .chase
+        .step_within(st.pos.velocity.abs(), Tuning::new(0.20 + 0.14 * liq, 1.0), dt, 2.0);
+    if moving {
         ui.ctx.request_repaint();
     }
-    ui.ctx.set(id.with("pos"), pos);
+    ui.ctx.set(id.with("segm"), st);
+
+    let lift = st.lift.value.clamp(0.0, 1.0);
+    let vel_norm = (st.pos.velocity.abs() / 560.0).clamp(0.0, 1.0);
+    let drag_stretch = if st.dragging {
+        let accel = st.chase.velocity / 1050.0;
+        (0.05 + 0.10 * liq) * (accel / 1.6).tanh() * lift
+    } else {
+        0.0
+    };
+    let glide_stretch = (0.03 + 0.11 * liq) * vel_norm * (0.45 + 0.55 * lift);
+    let sx = (1.0 + drag_stretch + glide_stretch).clamp(0.93, 1.14);
+    let sy = (1.0 / sx.sqrt()).clamp(0.93, 1.05);
 
     let dark = ui.ctx.theme.dark;
     let pal = active_palette(ui.ctx);
     let accent = pal.accent;
+    let prism_w = ((item_w - 2.0).max(8.0) * (1.0 + 0.025 * lift) * sx).min(inner_w);
+    let prism_h = (h - pad * 2.0) * (1.0 + 0.06 * lift) * sy;
     let prism_rect = Rect::from_center_size(
-        vec2(rect.min.x + pad + pos.value, rect.center().y),
-        vec2((item_w - 2.0).max(8.0), h - pad * 2.0),
+        vec2(ox + st.pos.value, rect.center().y),
+        vec2(prism_w, prism_h),
     );
+
+    let hover_idx = if r.hovered && !r.held {
+        r.pointer.map(|pt| nearest(pt.x - ox))
+    } else {
+        None
+    };
 
     {
         let mut p = ui.painter();
@@ -610,45 +804,44 @@ fn studio_segment_inner(
             1.0,
             pal.border_tint.alpha(if dark { 0.095 } else { 0.11 }),
         );
+        if let Some(hi_i) = hover_idx
+            && hi_i != *selected
+        {
+            let hr = Rect::from_min_size(
+                vec2(ox + item_w * hi_i as f32, rect.min.y + pad),
+                vec2(item_w, h - pad * 2.0),
+            );
+            p.fill(hr, 4.5, pal.surface_tint.alpha(if dark { 0.045 } else { 0.042 }));
+        }
     }
 
-    let mat = Material {
-        refraction: 14.0,
-        depth: 7.0,
-        dispersion: 0.30,
-        blur: 1.8,
-        haze: 0.0,
-        rim: 0.76,
-        rim_width: 0.85,
-        shadow: 0.09,
-        shadow_radius: 6.0,
-        shadow_y: 2.0,
-        tint: Some(if dark {
-            pal.surface_tint.alpha(0.10)
-        } else {
-            Color::WHITE.alpha(0.68)
-        }),
-        ..Material::CLEAR
-    };
+    let mat = studio_glass_material(ui.ctx, 14.0, 7.0, lift, vel_norm);
     ui.glass(id.with("g"), prism_rect, 4.5, mat, false);
 
     let layouts: Vec<_> = labels
         .iter()
         .enumerate()
         .map(|(i, lbl)| {
-            let st = TextStyle::new(12.0).weight(if i == *selected {
+            let st_txt = TextStyle::new(12.0).weight(if i == *selected {
                 Weight::Semibold
             } else {
                 Weight::Medium
             });
-            ui.layout_text(lbl, &st)
+            ui.layout_text(lbl, &st_txt)
         })
         .collect();
 
     let text_col = ui.surface.text_color();
     let quiet_col = ui.surface.secondary_color().fade(0.76);
     let mut p = ui.painter();
-    p.stroke(prism_rect, 4.5, 0.9, accent.alpha(0.30));
+    p.stroke(prism_rect, 4.5, 0.9, accent.alpha(0.28 + 0.16 * lift));
+    draw_prism_catchlight(
+        &mut p,
+        prism_rect,
+        6.0,
+        false,
+        (if dark { 0.16 } else { 0.10 }) + 0.36 * (lift * 0.65 + vel_norm * 0.6).min(1.0),
+    );
     let line_w = (prism_rect.width() * 0.42).clamp(14.0, 34.0);
     let rail_r = Rect::from_center_size(
         vec2(prism_rect.center().x, prism_rect.max.y - 1.5),
@@ -659,11 +852,18 @@ fn studio_segment_inner(
 
     for (i, layout) in layouts.iter().enumerate() {
         let cell = Rect::from_min_size(
-            vec2(rect.min.x + pad + item_w * i as f32, rect.min.y + pad),
+            vec2(ox + item_w * i as f32, rect.min.y + pad),
             vec2(item_w, h - pad * 2.0),
         );
-        let col = if i == *selected { text_col } else { quiet_col };
-        p.text_centered(cell, layout, col, 1.0);
+        let col = if i == *selected {
+            text_col
+        } else if hover_idx == Some(i) {
+            text_col.fade(0.84)
+        } else {
+            quiet_col
+        };
+        let scale = if i == *selected { 1.0 + 0.04 * lift } else { 1.0 };
+        p.text_centered(cell, layout, col, scale);
     }
 
     changed
@@ -979,21 +1179,22 @@ fn studio_picker_inner(
             ui.ctx.request_repaint();
         }
 
+        let frost = studio_glass_frost(ui.ctx);
         let panel_mat = Material {
             refraction: 18.0,
             depth: 10.0,
             dispersion: 0.42,
-            blur: 8.0,
-            haze: 0.16,
+            blur: 5.0 + frost * 12.0,
+            haze: 0.08 + frost * 0.36,
             rim: 0.84,
             rim_width: 0.95,
             shadow: 0.22,
             shadow_radius: 18.0,
             shadow_y: 8.0,
             tint: Some(if dark {
-                pal.bg_top.alpha(0.84)
+                pal.bg_top.alpha(0.68 + frost * 0.24)
             } else {
-                Color::WHITE.alpha(0.88)
+                Color::WHITE.alpha(0.76 + frost * 0.18)
             }),
             ..Material::CLEAR
         };
@@ -1343,8 +1544,8 @@ pub fn studio_palette_swatches(ui: &mut Ui, selected: &mut StudioPalette, dark: 
 }
 
 /// Architectural 2×3 Glass Anchor Matrix (`52 px` tall, `6 px` chamfer) with a 2D
-/// spring-gliding refractive crystal prism — ideal for screen corner/edge home positions
-/// (Top-Left, Top, Top-Right, Bottom-Left, Bottom, Bottom-Right).
+/// clickable & draggable spring-gliding refractive crystal prism — ideal for screen
+/// corner/edge home positions (Top-Left, Top, Top-Right, Bottom-Left, Bottom, Bottom-Right).
 pub fn studio_anchor_grid(
     ui: &mut Ui,
     id_key: impl std::hash::Hash,
@@ -1357,6 +1558,11 @@ pub fn studio_anchor_grid(
     let pad = 4.0f32;
     let gap = 3.0f32;
     let rect = ui.allocate_fixed(vec2(width.max(156.0), h));
+    let r = ui.interact(id, rect, Sense::Drag);
+    if r.hovered || r.held {
+        ui.ctx.cursor = Cursor::Pointer;
+    }
+
     let dark = ui.ctx.theme.dark;
     let pal = active_palette(ui.ctx);
     let accent = pal.accent;
@@ -1365,34 +1571,51 @@ pub fn studio_anchor_grid(
     let cell_h = ((rect.height() - pad * 2.0 - gap) / 2.0).max(16.0);
 
     let cell_rect = |idx: usize| -> Rect {
-        let r = idx / 3;
-        let c = idx % 3;
+        let row = idx / 3;
+        let col = idx % 3;
         Rect::from_min_size(
             vec2(
-                rect.min.x + pad + c as f32 * (cell_w + gap),
-                rect.min.y + pad + r as f32 * (cell_h + gap),
+                rect.min.x + pad + col as f32 * (cell_w + gap),
+                rect.min.y + pad + row as f32 * (cell_h + gap),
             ),
             vec2(cell_w, cell_h),
         )
     };
+    let nearest_cell = |pt: Vec2| -> usize {
+        let lx = (pt.x - (rect.min.x + pad)).max(0.0);
+        let ly = (pt.y - (rect.min.y + pad)).max(0.0);
+        let col = ((lx / (cell_w + gap)).floor() as usize).min(2);
+        let row = ((ly / (cell_h + gap)).floor() as usize).min(1);
+        row * 3 + col
+    };
 
-    let mut changed = false;
+    let before = (*selected).min(5);
+    let mut drag_pos: Option<Vec2> = None;
     let mut hovered_idx: Option<usize> = None;
-    for idx in 0..6 {
-        let cr = cell_rect(idx);
-        let resp = ui.interact(id.with(("cell", idx)), cr, Sense::Click);
-        if resp.hovered || resp.held {
-            ui.ctx.cursor = Cursor::Pointer;
-            hovered_idx = Some(idx);
-        }
-        if resp.clicked && *selected != idx {
+    if r.held {
+        if let Some(pt) = r.pointer {
+            let idx = nearest_cell(pt);
             *selected = idx;
-            changed = true;
+            let local = pt - rect.min;
+            let cx = local.x.clamp(pad + cell_w * 0.5, rect.width() - pad - cell_w * 0.5);
+            let cy = local.y.clamp(pad + cell_h * 0.5, rect.height() - pad - cell_h * 0.5);
+            drag_pos = Some(vec2(cx, cy));
         }
+    } else if r.hovered
+        && let Some(pt) = r.pointer
+    {
+        hovered_idx = Some(nearest_cell(pt));
     }
 
     let sel = (*selected).min(5);
-    let target = cell_rect(sel).center() - rect.min;
+    let changed = sel != before;
+    let target = drag_pos.unwrap_or_else(|| cell_rect(sel).center() - rect.min);
+    let follow = if drag_pos.is_some() {
+        anim_tuning(0.075)
+    } else {
+        anim_tuning(0.15)
+    };
+
     let mut sx: Spring = ui
         .ctx
         .try_get(id.with("gx"))
@@ -1401,13 +1624,30 @@ pub fn studio_anchor_grid(
         .ctx
         .try_get(id.with("gy"))
         .unwrap_or_else(|| Spring::new(target.y));
-    let moving_x = sx.step_within(target.x, anim_tuning(0.15), ui.ctx.dt, 0.05);
-    let moving_y = sy.step_within(target.y, anim_tuning(0.15), ui.ctx.dt, 0.05);
-    if moving_x || moving_y {
+    let mut lift_sp: Spring = ui
+        .ctx
+        .try_get(id.with("glift"))
+        .unwrap_or_else(|| Spring::new(0.0));
+    if changed && lift_sp.value < 0.35 {
+        lift_sp.value = 0.38;
+    }
+    let moving_x = sx.step_within(target.x, follow, ui.ctx.dt, 0.05);
+    let moving_y = sy.step_within(target.y, follow, ui.ctx.dt, 0.05);
+    let moving_l = lift_sp.step(r.held as u32 as f32, anim_tuning(0.13), ui.ctx.dt);
+    if moving_x || moving_y || moving_l {
         ui.ctx.request_repaint();
     }
     ui.ctx.set(id.with("gx"), sx);
     ui.ctx.set(id.with("gy"), sy);
+    ui.ctx.set(id.with("glift"), lift_sp);
+
+    let lift = lift_sp.value.clamp(0.0, 1.0);
+    let liq = studio_liquidity(ui.ctx);
+    let vx = (sx.velocity.abs() / 520.0).clamp(0.0, 1.0);
+    let vy = (sy.velocity.abs() / 360.0).clamp(0.0, 1.0);
+    let vel_norm = vx.hypot(vy).clamp(0.0, 1.0);
+    let scale_x = (1.0 + (0.04 + 0.10 * liq) * (vx - vy * 0.45) + 0.03 * lift).clamp(0.92, 1.14);
+    let scale_y = (1.0 + (0.04 + 0.10 * liq) * (vy - vx * 0.45) + 0.03 * lift).clamp(0.92, 1.14);
 
     // Outer recessed architectural bay with subtle horizontal midpoint screen-horizon rule
     {
@@ -1444,38 +1684,21 @@ pub fn studio_anchor_grid(
     // 2D spring-gliding refractive glass prism matching `studio_segment` & `top_glass_nav`
     let prism_rect = Rect::from_center_size(
         rect.min + vec2(sx.value, sy.value),
-        vec2(cell_w, cell_h),
+        vec2(cell_w * scale_x, cell_h * scale_y),
     );
-    let mat = Material {
-        refraction: 14.0,
-        depth: 7.0,
-        dispersion: 0.30,
-        blur: 1.8,
-        haze: 0.0,
-        rim: 0.78,
-        rim_width: 0.85,
-        shadow: 0.10,
-        shadow_radius: 6.0,
-        shadow_y: 2.0,
-        tint: Some(if dark {
-            pal.surface_tint.alpha(0.11)
-        } else {
-            Color::WHITE.alpha(0.72)
-        }),
-        ..Material::CLEAR
-    };
+    let mat = studio_glass_material(ui.ctx, 14.0, 7.0, lift, vel_norm);
     ui.glass(id.with("prism"), prism_rect, 4.5, mat, false);
 
     let layouts: Vec<_> = labels
         .iter()
         .enumerate()
         .map(|(i, lbl)| {
-            let st = TextStyle::new(10.5).weight(if i == sel {
+            let st_txt = TextStyle::new(10.5).weight(if i == sel {
                 Weight::Semibold
             } else {
                 Weight::Medium
             });
-            ui.layout_text(lbl, &st)
+            ui.layout_text(lbl, &st_txt)
         })
         .collect();
 
@@ -1488,6 +1711,13 @@ pub fn studio_anchor_grid(
             4.5,
             0.9,
             pal.spec_tint.alpha(if dark { 0.24 } else { 0.55 }),
+        );
+        draw_prism_catchlight(
+            &mut p,
+            prism_rect,
+            5.0,
+            sel >= 3,
+            (if dark { 0.18 } else { 0.12 }) + 0.36 * (lift * 0.6 + vel_norm * 0.6).min(1.0),
         );
         // Subtle glowing edge indicator showing whether Top or Bottom anchor is active
         let rail_y = if sel < 3 {
@@ -1517,6 +1747,345 @@ pub fn studio_anchor_grid(
     }
 
     changed
+}
+
+/// Label with an interactive hover tooltip and subtle dotted underline cue so first-time users
+/// immediately notice plain-English explanations are available for technical terms.
+pub fn studio_label_tip(
+    ui: &mut Ui,
+    id_key: impl std::hash::Hash,
+    text: &str,
+    style: TextStyle,
+    col: Color,
+    tip: &str,
+) -> Response {
+    let layout = ui.layout_text(text, &style);
+    let rect = ui.allocate_fixed(vec2(layout.size.x + 2.0, layout.size.y.max(20.0)));
+    let id = ui.make_id(("studio-label-tip", id_key));
+    let r = ui.interact(id, rect, Sense::Hover);
+    if r.hovered && !tip.is_empty() {
+        tooltip(ui.ctx, id, rect, tip);
+    }
+    let hov = ui.ctx.animate_bool(id.with("h"), r.hovered, anim_tuning(0.10));
+    let text_r = Rect::from_min_size(
+        vec2(rect.min.x, rect.center().y - layout.size.y * 0.5),
+        layout.size,
+    );
+    let mut p = ui.painter();
+    p.text_centered(text_r, &layout, col, 1.0);
+    if !tip.is_empty() {
+        let uy = (text_r.max.y + 1.5).min(rect.max.y - 0.5);
+        let mut x = text_r.min.x;
+        let dot_col = col.alpha(0.24 + 0.34 * hov);
+        while x + 2.0 < text_r.max.x {
+            p.fill(Rect::from_min_size(vec2(x, uy), vec2(2.0, 1.0)), 0.0, dot_col);
+            x += 4.5;
+        }
+    }
+    r
+}
+
+/// Unified chamfered/capsule progress bar with subtle prismatic highlight sheen.
+pub fn studio_progress_bar(ui: &mut Ui, progress: f32, width: f32, height: f32, accent: Color) {
+    let w = width.max(24.0);
+    let h = height.max(4.0);
+    let track = ui.allocate_fixed(vec2(w, h));
+    let frac = progress.clamp(0.0, 1.0);
+    let fill_w = if frac > 0.0 {
+        (w * frac).max(h)
+    } else {
+        0.0
+    };
+    let dark = ui.ctx.theme.dark;
+    let pal = active_palette(ui.ctx);
+    let mut p = ui.painter();
+    p.fill(
+        track,
+        Corner::Capsule,
+        pal.surface_tint.alpha(if dark { 0.10 } else { 0.11 }),
+    );
+    if fill_w > 0.5 {
+        let fill = Rect::from_min_size(track.min, vec2(fill_w, h));
+        p.fill(fill, Corner::Capsule, accent);
+        draw_prism_catchlight(&mut p, fill, h * 0.4, false, 0.32);
+    }
+}
+
+/// Single plotted model/candidate point for [`studio_pareto_chart`].
+#[derive(Clone, Debug)]
+pub struct ParetoPoint {
+    /// Display name shown in hover tooltip.
+    pub label: String,
+    /// Concise secondary metadata line (e.g. `"3.99% WER · 496 MB · 14.0× RT"`).
+    pub subtitle: String,
+    /// Horizontal metric (e.g. download MB or log-size; lower = further left).
+    pub x: f32,
+    /// Vertical error metric (e.g. WER %; lower = better = lower on chart).
+    pub y: f32,
+    /// True if this point lies on the Pareto-optimal frontier.
+    pub on_frontier: bool,
+    /// True if this point is currently active/selected.
+    pub active: bool,
+    /// True if this model is installed locally.
+    pub installed: bool,
+    /// True if this model supports native live streaming.
+    pub streaming: bool,
+}
+
+/// Layout and axis configuration for [`studio_pareto_chart`].
+#[derive(Clone, Debug)]
+pub struct ParetoChartConfig<'a> {
+    pub x_label: &'a str,
+    pub y_label: &'a str,
+    pub height: f32,
+    /// When `true`, lower X is better (e.g. Download Size). When `false`, higher X is better (e.g. Speed × RT).
+    pub lower_x_better: bool,
+    /// Use log10 scaling on X axis (ideal for model sizes spanning 30 MB..2000 MB).
+    pub log_x: bool,
+}
+
+/// Interactive Studio Glass Pareto Frontier scatter & staircase chart (`ui.painter()`).
+///
+/// Plots model tradeoffs (size or speed vs. WER error rate), highlights the Pareto-optimal
+/// curve with Murmur's prismatic accent sheen, shows rich hover tooltips, and returns
+/// `Some(index)` if the user clicks a point to inspect/select it.
+pub fn studio_pareto_chart(
+    ui: &mut Ui,
+    id_key: impl std::hash::Hash,
+    points: &[ParetoPoint],
+    cfg: &ParetoChartConfig<'_>,
+) -> Option<usize> {
+    let id = ui.make_id(("studio-pareto-chart", id_key));
+    let w = ui.available_width().max(260.0);
+    let h = cfg.height.clamp(160.0, 340.0);
+    let rect = ui.allocate_fixed(vec2(w, h));
+    let dark = ui.ctx.theme.dark;
+    let pal = active_palette(ui.ctx);
+    let accent = pal.accent;
+    let sec = pal.secondary;
+
+    let pad_l = 44.0f32;
+    let pad_r = 18.0f32;
+    let pad_t = 18.0f32;
+    let pad_b = 30.0f32;
+    let plot = Rect {
+        min: vec2(rect.min.x + pad_l, rect.min.y + pad_t),
+        max: vec2((rect.max.x - pad_r).max(rect.min.x + pad_l + 40.0), (rect.max.y - pad_b).max(rect.min.y + pad_t + 40.0)),
+    };
+
+    let map_x_val = |v: f32| -> f32 {
+        if cfg.log_x {
+            v.max(1.0).log10()
+        } else {
+            v
+        }
+    };
+
+    let mut x_min = f32::INFINITY;
+    let mut x_max = f32::NEG_INFINITY;
+    let mut y_min = f32::INFINITY;
+    let mut y_max = f32::NEG_INFINITY;
+    for pt in points {
+        let xv = map_x_val(pt.x);
+        x_min = x_min.min(xv);
+        x_max = x_max.max(xv);
+        y_min = y_min.min(pt.y);
+        y_max = y_max.max(pt.y);
+    }
+    if !x_min.is_finite() || !y_min.is_finite() {
+        x_min = 0.0;
+        x_max = 1.0;
+        y_min = 0.0;
+        y_max = 20.0;
+    }
+    let x_span = (x_max - x_min).max(0.15);
+    let y_span = (y_max - y_min).max(1.5);
+    let x_lo = x_min - x_span * 0.08;
+    let x_hi = x_max + x_span * 0.08;
+    let y_lo = (y_min - y_span * 0.12).max(0.0);
+    let y_hi = y_max + y_span * 0.12;
+
+    let to_screen = |x: f32, y: f32| -> Vec2 {
+        let nx = ((map_x_val(x) - x_lo) / (x_hi - x_lo)).clamp(0.0, 1.0);
+        // Lower Y (WER) = better = visually higher on chart when inverted? Keep standard
+        // engineering Pareto convention: Y goes UP (lower WER at bottom, "better" corner clearly labeled).
+        let ny = ((y - y_lo) / (y_hi - y_lo)).clamp(0.0, 1.0);
+        vec2(
+            plot.min.x + nx * plot.width(),
+            plot.max.y - ny * plot.height(),
+        )
+    };
+
+    let screen_pts: Vec<Vec2> = points.iter().map(|pt| to_screen(pt.x, pt.y)).collect();
+
+    // Hit-test nearest point within 14 px for hover callout & click selection.
+    let resp = ui.interact(id, plot, Sense::Click);
+    let mut hovered_idx: Option<usize> = None;
+    if let Some(ptr) = resp.pointer
+        && plot.expand(12.0).contains(ptr)
+    {
+        let mut best_d = 15.0f32;
+        for (i, &sp) in screen_pts.iter().enumerate() {
+            let d = (ptr.x - sp.x).hypot(ptr.y - sp.y);
+            if d < best_d {
+                best_d = d;
+                hovered_idx = Some(i);
+            }
+        }
+    }
+    if hovered_idx.is_some() {
+        ui.ctx.cursor = Cursor::Pointer;
+    }
+    let clicked_idx = if resp.clicked { hovered_idx } else { None };
+    if let Some(hi) = hovered_idx {
+        let pt = &points[hi];
+        let sp = screen_pts[hi];
+        let tag = if pt.on_frontier { "Pareto Frontier" } else { "Catalog" };
+        let stream_s = if pt.streaming { " · Live streaming" } else { " · Non-streaming" };
+        tooltip(
+            ui.ctx,
+            id.with(("tip", hi)),
+            Rect::from_center_size(sp, vec2(16.0, 16.0)),
+            &format!("{} ({tag}{stream_s})\n{}", pt.label, pt.subtitle),
+        );
+    }
+
+    // Prepare axis & corner labels before taking painter borrow.
+    let lbl_style = TextStyle::new(9.8).weight(Weight::Medium);
+    let y_top_l = ui.layout_text(&format!("{y_hi:.0}%"), &lbl_style);
+    let y_mid_l = ui.layout_text(&format!("{:.0}%", (y_lo + y_hi) * 0.5), &lbl_style);
+    let y_bot_l = ui.layout_text(&format!("{y_lo:.0}%"), &lbl_style);
+    let x_axis_l = ui.layout_text(cfg.x_label, &lbl_style);
+    let y_axis_l = ui.layout_text(cfg.y_label, &lbl_style);
+    let corner_note = if cfg.lower_x_better {
+        "↙ Smaller & more accurate"
+    } else {
+        "↘ Faster & more accurate"
+    };
+    let corner_l = ui.layout_text(corner_note, &TextStyle::new(9.8).weight(Weight::Semibold));
+
+    let mut frontier_indices: Vec<usize> = points
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.on_frontier)
+        .map(|(i, _)| i)
+        .collect();
+    frontier_indices.sort_by(|&a, &b| {
+        screen_pts[a]
+            .x
+            .partial_cmp(&screen_pts[b].x)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    let quiet_dot = ui.surface.secondary_color().fade(0.45);
+    let axis_col = ui.surface.secondary_color().fade(0.68);
+    let mut p = ui.painter();
+    p.fill(
+        rect,
+        10.0,
+        pal.surface_tint.alpha(if dark { 0.036 } else { 0.040 }),
+    );
+    p.stroke(
+        rect,
+        10.0,
+        1.0,
+        pal.border_tint.alpha(if dark { 0.11 } else { 0.12 }),
+    );
+    draw_prism_catchlight(&mut p, rect, 14.0, false, if dark { 0.16 } else { 0.10 });
+
+    // Calibrated subtle grid lines
+    let grid_col = pal.border_tint.alpha(if dark { 0.075 } else { 0.085 });
+    for step in 0..=4 {
+        let frac = step as f32 / 4.0;
+        let gy = plot.min.y + frac * plot.height();
+        p.line(vec2(plot.min.x, gy), vec2(plot.max.x, gy), 1.0, grid_col);
+        let gx = plot.min.x + frac * plot.width();
+        p.line(vec2(gx, plot.min.y), vec2(gx, plot.max.y), 1.0, grid_col);
+    }
+
+    // Pareto frontier polyline connecting optimal models
+    if frontier_indices.len() >= 2 {
+        for pair in frontier_indices.windows(2) {
+            let a = screen_pts[pair[0]];
+            let b = screen_pts[pair[1]];
+            p.line(a, b, 2.0, accent.alpha(if dark { 0.72 } else { 0.65 }));
+        }
+    }
+
+    // Plot points: non-frontier muted dots first, then frontier + installed + active on top.
+    for (i, pt) in points.iter().enumerate() {
+        let sp = screen_pts[i];
+        let is_hov = hovered_idx == Some(i);
+        let r_dot = if pt.active {
+            6.5
+        } else if is_hov {
+            6.0
+        } else if pt.on_frontier {
+            4.8
+        } else {
+            3.6
+        };
+        let dot_col = if pt.active {
+            accent
+        } else if pt.on_frontier {
+            if pt.streaming { sec } else { accent.fade(0.85) }
+        } else {
+            quiet_dot
+        };
+        if pt.active || is_hov {
+            let halo = Rect::from_center_size(sp, vec2(r_dot * 3.0, r_dot * 3.0));
+            p.shadow(halo, Corner::Capsule, 8.0, dot_col.alpha(0.55));
+            p.stroke(
+                Rect::from_center_size(sp, vec2(r_dot * 2.5, r_dot * 2.5)),
+                Corner::Capsule,
+                1.2,
+                dot_col.alpha(0.70),
+            );
+        }
+        p.fill(
+            Rect::from_center_size(sp, vec2(r_dot * 2.0, r_dot * 2.0)),
+            Corner::Capsule,
+            dot_col,
+        );
+        if pt.installed && !pt.active {
+            p.stroke(
+                Rect::from_center_size(sp, vec2(r_dot * 2.0 + 3.0, r_dot * 2.0 + 3.0)),
+                Corner::Capsule,
+                1.0,
+                pal.spec_tint.alpha(if dark { 0.62 } else { 0.78 }),
+            );
+        }
+    }
+
+    p.text(vec2(rect.min.x + 8.0, plot.min.y - 5.0), &y_top_l, axis_col);
+    p.text(
+        vec2(rect.min.x + 8.0, plot.center().y - y_mid_l.size.y * 0.5),
+        &y_mid_l,
+        axis_col,
+    );
+    p.text(
+        vec2(rect.min.x + 8.0, plot.max.y - y_bot_l.size.y + 2.0),
+        &y_bot_l,
+        axis_col,
+    );
+    p.text(vec2(plot.min.x + 4.0, rect.min.y + 4.0), &y_axis_l, axis_col);
+    p.text(
+        vec2(plot.center().x - x_axis_l.size.x * 0.5, rect.max.y - 18.0),
+        &x_axis_l,
+        axis_col,
+    );
+    let corner_x = if cfg.lower_x_better {
+        plot.min.x + 6.0
+    } else {
+        (plot.max.x - corner_l.size.x - 6.0).max(plot.min.x + 6.0)
+    };
+    p.text(
+        vec2(corner_x, plot.max.y - corner_l.size.y - 4.0),
+        &corner_l,
+        sec.fade(0.86),
+    );
+
+    clicked_idx
 }
 
 #[cfg(test)]
@@ -1558,6 +2127,69 @@ mod dynamic_list_tests {
             let mut selected = 3;
             assert!(!studio_segment_id(ui, "mode", &mut selected, &["One", "Two"], 160.0));
             assert_eq!(selected, 0);
+        });
+        ctx.end_frame();
+    }
+
+    #[test]
+    fn glass_frost_and_liquidity_visibly_modulate_studio_material() {
+        let mut ctx = Context::new();
+        crate::theme::sync_studio_theme(&mut ctx, StudioPalette::Monochrome, true, 0.0, 0.0, 1.0);
+        let clear_mat = studio_glass_material(&ctx, 14.0, 7.0, 0.8, 0.8);
+        crate::theme::sync_studio_theme(&mut ctx, StudioPalette::Monochrome, true, 1.0, 1.0, 1.0);
+        let frosted_mat = studio_glass_material(&ctx, 14.0, 7.0, 0.8, 0.8);
+        assert!(frosted_mat.blur > clear_mat.blur + 4.0);
+        assert!(frosted_mat.haze > clear_mat.haze + 0.25);
+        assert!(frosted_mat.refraction > clear_mat.refraction + 4.0);
+        assert!(frosted_mat.dispersion > clear_mat.dispersion + 0.3);
+    }
+
+    #[test]
+    fn pareto_chart_and_helper_primitives_render_cleanly() {
+        let mut ctx = Context::new();
+        ctx.begin_frame(vec2(520.0, 360.0), 1.0, 0.0, &[]);
+        let screen = ctx.screen;
+        let pts = vec![
+            ParetoPoint {
+                label: "TinyASR EN".into(),
+                subtitle: "13.8% WER · 31 MB · 35× RT".into(),
+                x: 31.0,
+                y: 13.8,
+                on_frontier: true,
+                active: true,
+                installed: true,
+                streaming: true,
+            },
+            ParetoPoint {
+                label: "Parakeet 0.6B".into(),
+                subtitle: "3.99% WER · 496 MB · 14× RT".into(),
+                x: 496.0,
+                y: 3.99,
+                on_frontier: true,
+                active: false,
+                installed: true,
+                streaming: true,
+            },
+        ];
+        let cfg = ParetoChartConfig {
+            x_label: "Download size (MB, log scale)",
+            y_label: "Error rate (WER %)",
+            height: 200.0,
+            lower_x_better: true,
+            log_x: true,
+        };
+        region(&mut ctx, "pareto-test", screen, |ui| {
+            let clicked = studio_pareto_chart(ui, "p1", &pts, &cfg);
+            assert!(clicked.is_none());
+            studio_label_tip(
+                ui,
+                "tip1",
+                "WER",
+                TextStyle::new(12.0),
+                Color::WHITE,
+                "Word Error Rate — lower means fewer mistakes.",
+            );
+            studio_progress_bar(ui, 0.65, 180.0, 5.0, Color::WHITE);
         });
         ctx.end_frame();
     }
