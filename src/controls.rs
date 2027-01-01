@@ -1918,6 +1918,46 @@ pub fn studio_pareto_chart(
 
     let screen_pts: Vec<Vec2> = points.iter().map(|pt| to_screen(pt.x, pt.y)).collect();
 
+    // Compute the mathematically strict monotonic Pareto lower-envelope over the plotted points:
+    // - `lower_x_better = true` (e.g. Size MB): sweep ascending X, keep strictly decreasing Y.
+    // - `lower_x_better = false` (e.g. Speed ×RT): sweep descending X, keep strictly decreasing Y.
+    let mut order: Vec<usize> = (0..points.len()).collect();
+    order.sort_by(|&a, &b| {
+        let cmp_x = if cfg.lower_x_better {
+            points[a]
+                .x
+                .partial_cmp(&points[b].x)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        } else {
+            points[b]
+                .x
+                .partial_cmp(&points[a].x)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        };
+        cmp_x.then_with(|| {
+            points[a]
+                .y
+                .partial_cmp(&points[b].y)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+    });
+    let mut envelope_indices: Vec<usize> = Vec::new();
+    let mut in_envelope = vec![false; points.len()];
+    let mut best_y = f32::INFINITY;
+    for idx in order {
+        if points[idx].y < best_y - 1e-4 {
+            best_y = points[idx].y;
+            envelope_indices.push(idx);
+            in_envelope[idx] = true;
+        }
+    }
+    envelope_indices.sort_by(|&a, &b| {
+        screen_pts[a]
+            .x
+            .partial_cmp(&screen_pts[b].x)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+
     // Hit-test nearest point within 14 px for hover callout & click selection.
     let resp = ui.interact(id, plot, Sense::Click);
     let mut hovered_idx: Option<usize> = None;
@@ -1940,7 +1980,13 @@ pub fn studio_pareto_chart(
     if let Some(hi) = hovered_idx {
         let pt = &points[hi];
         let sp = screen_pts[hi];
-        let tag = if pt.on_frontier { "Pareto Frontier" } else { "Catalog" };
+        let tag = if in_envelope[hi] {
+            "Pareto Frontier"
+        } else if pt.on_frontier {
+            "Curated specialist"
+        } else {
+            "Catalog"
+        };
         let stream_s = if pt.streaming { " · Live streaming" } else { " · Non-streaming" };
         tooltip(
             ui.ctx,
@@ -1963,19 +2009,6 @@ pub fn studio_pareto_chart(
         "↘ Faster & more accurate"
     };
     let corner_l = ui.layout_text(corner_note, &TextStyle::new(9.8).weight(Weight::Semibold));
-
-    let mut frontier_indices: Vec<usize> = points
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| p.on_frontier)
-        .map(|(i, _)| i)
-        .collect();
-    frontier_indices.sort_by(|&a, &b| {
-        screen_pts[a]
-            .x
-            .partial_cmp(&screen_pts[b].x)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
 
     let quiet_dot = ui.surface.secondary_color().fade(0.45);
     let axis_col = ui.surface.secondary_color().fade(0.68);
@@ -2003,32 +2036,41 @@ pub fn studio_pareto_chart(
         p.line(vec2(gx, plot.min.y), vec2(gx, plot.max.y), 1.0, grid_col);
     }
 
-    // Pareto frontier polyline connecting optimal models
-    if frontier_indices.len() >= 2 {
-        for pair in frontier_indices.windows(2) {
+    // Strict monotonic Pareto frontier polyline connecting non-dominated optimal models
+    if envelope_indices.len() >= 2 {
+        for pair in envelope_indices.windows(2) {
             let a = screen_pts[pair[0]];
             let b = screen_pts[pair[1]];
             p.line(a, b, 2.0, accent.alpha(if dark { 0.72 } else { 0.65 }));
         }
     }
 
-    // Plot points: non-frontier muted dots first, then frontier + installed + active on top.
+    // Plot points: dominated muted dots first, then specialists & true Pareto frontier on top.
     for (i, pt) in points.iter().enumerate() {
         let sp = screen_pts[i];
         let is_hov = hovered_idx == Some(i);
+        let is_env = in_envelope[i];
         let r_dot = if pt.active {
             6.5
         } else if is_hov {
             6.0
+        } else if is_env {
+            5.0
         } else if pt.on_frontier {
-            4.8
+            4.2
         } else {
-            3.6
+            3.4
         };
         let dot_col = if pt.active {
             accent
+        } else if is_env {
+            if pt.streaming { sec } else { accent.fade(0.88) }
         } else if pt.on_frontier {
-            if pt.streaming { sec } else { accent.fade(0.85) }
+            if pt.streaming {
+                sec.fade(0.68)
+            } else {
+                accent.fade(0.55)
+            }
         } else {
             quiet_dot
         };
