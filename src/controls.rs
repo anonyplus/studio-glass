@@ -1630,7 +1630,7 @@ pub fn studio_palette_swatches(ui: &mut Ui, selected: &mut StudioPalette, dark: 
         let active = *selected == theme;
         let pal = palette(theme, dark);
         let id = ui.make_id(("studio-pal-swatch", theme.index()));
-        let rect = ui.allocate_fixed(vec2(46.0, 28.0));
+        let rect = ui.allocate_fixed(vec2(46.0, CONTROL_HEIGHT));
         let r = ui.interact(id, rect, Sense::Click);
         if r.hovered || r.held {
             ui.ctx.cursor = Cursor::Pointer;
@@ -2604,6 +2604,15 @@ pub fn studio_color_picker_id(
         };
         p.fill(rect, 6.0, fill);
         p.stroke(rect, 6.0, if active || is_open { 1.2 } else { 1.0 }, border);
+        let spec = Rect::from_min_size(
+            vec2(rect.min.x + 6.0, rect.min.y + 0.6),
+            vec2((rect.width() - 12.0).max(0.0), 1.0),
+        );
+        p.fill(
+            spec,
+            0.0,
+            pal.spec_tint.alpha(if dark { 0.13 + 0.08 * hov } else { 0.62 }),
+        );
         let sw = Rect::from_center_size(vec2(rect.min.x + 16.0, rect.center().y), vec2(15.0, 15.0));
         p.shadow(sw, Corner::Capsule, 5.0, cur_col.alpha(0.42));
         p.fill(sw, Corner::Capsule, cur_col);
