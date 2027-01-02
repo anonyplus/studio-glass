@@ -608,11 +608,125 @@ fn studio_slider_inner(
     changed
 }
 
+/// Compact crisp vector icon micro-button with hover halo and press compression springs.
+#[allow(clippy::too_many_arguments)]
+pub fn studio_icon_button_id(
+    ui: &mut Ui,
+    id_key: impl std::hash::Hash,
+    icon: Icon,
+    size: f32,
+    active: bool,
+    tint: Option<Color>,
+    tooltip: &str,
+) -> Response {
+    let id = ui.make_id(("studio-ico-btn", id_key));
+    let sz = size.max(24.0);
+    let rect = ui.allocate_fixed(vec2(sz, sz));
+    let r = ui.interact(id, rect, Sense::Click);
+    if r.hovered || r.held {
+        ui.ctx.cursor = Cursor::Pointer;
+    }
+    if r.hovered && !tooltip.is_empty() {
+        studio_tooltip(ui.ctx, id, rect, tooltip);
+    }
+
+    let hov = ui
+        .ctx
+        .animate_bool(id.with("h"), r.hovered || active, anim_tuning(0.11));
+    let press = ui
+        .ctx
+        .animate_bool(id.with("p"), r.held, anim_tuning(0.08));
+    let on_t = ui
+        .ctx
+        .animate_bool(id.with("on"), active, anim_tuning(0.12));
+    let dark = ui.ctx.theme.dark;
+    let pal = active_palette(ui.ctx);
+    let base_tint = tint.unwrap_or(pal.accent);
+    let draw_r = if press > 0.01 {
+        rect.shrink(0.5 * press)
+    } else {
+        rect
+    };
+
+    let ico_col = if let Some(tcol) = tint {
+        tcol.fade(0.84 + 0.16 * hov)
+    } else {
+        ui.surface
+            .secondary_color()
+            .fade(0.76 + 0.24 * hov)
+            .lerp(base_tint, on_t)
+    };
+    let mut p = ui.painter();
+    if hov > 0.01 || on_t > 0.01 {
+        let fill = pal
+            .surface_tint
+            .alpha(if dark { 0.085 * hov } else { 0.065 * hov })
+            .lerp(base_tint.alpha(if dark { 0.16 } else { 0.13 }), on_t);
+        p.fill(draw_r, 6.0, fill);
+        if on_t > 0.05 {
+            p.stroke(draw_r, 6.0, 1.0, base_tint.alpha(0.45 * on_t));
+        }
+    }
+    p.icon(draw_r.center(), (sz * 0.48).clamp(11.0, 16.0), icon, ico_col);
+    r
+}
+
+/// Sizing policy for [`studio_segment_sized_id`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SegmentSizing {
+    /// Uniform equal-width cells (automatically falls back to [`Self::AutoFit`] if any label
+    /// would be squeezed tighter than comfortable padding!).
+    #[default]
+    Equal,
+    /// Intrinsic proportional cell widths sized to each label + consistent horizontal padding,
+    /// with smooth spring-animated prism width morphing.
+    AutoFit,
+}
+
+/// Compute `(cell_left_x, cell_width)` offsets inside `inner_w` according to [`SegmentSizing`].
+pub fn compute_segment_cells(
+    label_widths: &[f32],
+    inner_w: f32,
+    sizing: SegmentSizing,
+) -> Vec<(f32, f32)> {
+    let n = label_widths.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let min_pad = 12.0f32;
+    let equal_w = inner_w / n as f32;
+    let any_squished = label_widths.iter().any(|&lw| lw + min_pad > equal_w);
+    let use_autofit = sizing == SegmentSizing::AutoFit || any_squished;
+    if !use_autofit {
+        return (0..n).map(|i| (equal_w * i as f32, equal_w)).collect();
+    }
+    let base: Vec<f32> = label_widths.iter().map(|&lw| (lw + 18.0).max(26.0)).collect();
+    let base_sum: f32 = base.iter().sum::<f32>().max(1.0);
+    let mut cells = Vec::with_capacity(n);
+    let mut x = 0.0f32;
+    if base_sum <= inner_w {
+        let extra_each = (inner_w - base_sum) / n as f32;
+        for &bw in &base {
+            let cw = bw + extra_each;
+            cells.push((x, cw));
+            x += cw;
+        }
+    } else {
+        let scale = inner_w / base_sum;
+        for &bw in &base {
+            let cw = bw * scale;
+            cells.push((x, cw));
+            x += cw;
+        }
+    }
+    cells
+}
+
 /// Chamfered Glass Prism Selector (`30 px` tall, `6 px` chamfer) with a spring-gliding
 /// refractive crystal prism and glowing bottom accent rail.
 pub fn studio_segment(ui: &mut Ui, selected: &mut usize, labels: &[&str], width: f32) -> bool {
     let id = ui.next_id();
-    studio_segment_inner(ui, id, selected, labels, width)
+    studio_segment_inner(ui, id, selected, labels, width, SegmentSizing::Equal)
 }
 
 /// Keyed variant of [`studio_segment`] whose gliding prism keeps its spring state even
@@ -625,12 +739,26 @@ pub fn studio_segment_id(
     width: f32,
 ) -> bool {
     let id = ui.make_id(("studio-segment", id_key));
-    studio_segment_inner(ui, id, selected, labels, width)
+    studio_segment_inner(ui, id, selected, labels, width, SegmentSizing::Equal)
+}
+
+/// Keyed variant of [`studio_segment`] with explicit [`SegmentSizing`] (`Equal` or `AutoFit`).
+pub fn studio_segment_sized_id(
+    ui: &mut Ui,
+    id_key: impl std::hash::Hash,
+    selected: &mut usize,
+    labels: &[&str],
+    width: f32,
+    sizing: SegmentSizing,
+) -> bool {
+    let id = ui.make_id(("studio-segment", id_key));
+    studio_segment_inner(ui, id, selected, labels, width, sizing)
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 struct SegmentMotion {
     pos: Spring,
+    width_sp: Spring,
     lift: Spring,
     chase: Spring,
     initialized: bool,
@@ -648,6 +776,7 @@ fn studio_segment_inner(
     selected: &mut usize,
     labels: &[&str],
     width: f32,
+    sizing: SegmentSizing,
 ) -> bool {
     if labels.is_empty() {
         return false;
@@ -657,25 +786,59 @@ fn studio_segment_inner(
     if reset {
         *selected = 0;
     }
+
+    // Measure every label first so `AutoFit` (and anti-squish `Equal`) gives every item
+    // balanced horizontal padding and smooth spring-morphed prism widths!
+    let layouts: Vec<_> = labels
+        .iter()
+        .enumerate()
+        .map(|(i, lbl)| {
+            let st_txt = TextStyle::new(12.0).weight(if i == *selected {
+                Weight::Semibold
+            } else {
+                Weight::Medium
+            });
+            ui.layout_text(lbl, &st_txt)
+        })
+        .collect();
+    let label_ws: Vec<f32> = layouts.iter().map(|l| l.size.x).collect();
     let h = CONTROL_HEIGHT;
     let pad = 3.0;
-    let rect = ui.allocate_fixed(vec2(width, h));
+    let min_natural_w = label_ws.iter().map(|&lw| lw + 18.0).sum::<f32>() + pad * 2.0;
+    let actual_w = if sizing == SegmentSizing::AutoFit {
+        width.max(min_natural_w)
+    } else {
+        width
+    };
+    let rect = ui.allocate_fixed(vec2(actual_w, h));
     let r = ui.interact(id, rect, Sense::Drag);
     if r.hovered || r.held {
         ui.ctx.cursor = Cursor::Pointer;
     }
 
     let ox = rect.min.x + pad;
-    let inner_w = (width - pad * 2.0).max(1.0);
-    let item_w = inner_w / n as f32;
-    let center_for = |idx: usize| item_w * (idx as f32 + 0.5);
-    let nearest = |cx: f32| ((cx / item_w).floor().max(0.0) as usize).min(n - 1);
+    let inner_w = (actual_w - pad * 2.0).max(1.0);
+    let cells = compute_segment_cells(&label_ws, inner_w, sizing);
+    let center_for = |idx: usize| {
+        let (cx0, cw) = cells[idx.min(n - 1)];
+        cx0 + cw * 0.5
+    };
+    let width_for = |idx: usize| cells[idx.min(n - 1)].1;
+    let nearest = |lx: f32| {
+        for (i, &(cx0, cw)) in cells.iter().enumerate() {
+            if lx < cx0 + cw {
+                return i;
+            }
+        }
+        n - 1
+    };
     let lo = center_for(0);
     let hi = center_for(n - 1);
 
     let mut st: SegmentMotion = ui.ctx.get(id.with("segm"));
     if !st.initialized || reset || st.option_count != n {
         st.pos = Spring::new(center_for(*selected));
+        st.width_sp = Spring::new(width_for(*selected));
         st.lift = Spring::new(0.0);
         st.chase = Spring::new(0.0);
         st.dragging = false;
@@ -692,7 +855,7 @@ fn studio_segment_inner(
             if r.pressed {
                 st.press_screen_x = pt.x;
                 st.dragging = false;
-                st.started_on_active = (local_x - st.pos.value).abs() < item_w * 0.52;
+                st.started_on_active = (local_x - st.pos.value).abs() < st.width_sp.value * 0.52;
                 st.drag_offset = if st.started_on_active {
                     local_x - st.pos.value
                 } else {
@@ -702,8 +865,6 @@ fn studio_segment_inner(
                 *selected = clicked_idx;
                 st.drag_idx = clicked_idx;
             } else {
-                // Measure pointer travel in screen X so sibling layout shifts cannot falsely
-                // trigger drag mode, and never auto-enter drag from hold time on an inactive tap!
                 let moved = (pt.x - st.press_screen_x).abs();
                 let threshold = if st.started_on_active { 4.5 } else { 11.0 };
                 if !st.dragging && moved >= threshold {
@@ -724,7 +885,6 @@ fn studio_segment_inner(
         }
     } else if st.dragging {
         st.dragging = false;
-        // Commit the final dragged cell — NEVER the lagging spring position `st.pos.value`!
         *selected = st.drag_idx.min(n - 1);
     }
 
@@ -735,13 +895,15 @@ fn studio_segment_inner(
 
     let dt = ui.ctx.dt;
     let target_x = drag_target.unwrap_or_else(|| center_for(*selected));
+    let target_w = width_for(*selected);
     let follow = if drag_target.is_some() {
         anim_tuning(0.075)
     } else {
         anim_tuning(0.15)
     };
     let mut moving = st.pos.step_within(target_x, follow, dt, 0.05);
-    let far = (st.pos.value - target_x).abs() > item_w * 0.14;
+    moving |= st.width_sp.step_within(target_w, anim_tuning(0.14), dt, 0.1);
+    let far = (st.pos.value - target_x).abs() > target_w * 0.14;
     let want_lift = st.dragging || (far && st.lift.value > 0.20);
     moving |= st
         .lift
@@ -771,7 +933,7 @@ fn studio_segment_inner(
     let dark = ui.ctx.theme.dark;
     let pal = active_palette(ui.ctx);
     let accent = pal.accent;
-    let prism_w = ((item_w - 2.0).max(8.0) * (1.0 + 0.02 * lift) * sx).min(inner_w);
+    let prism_w = ((st.width_sp.value - 2.0).max(8.0) * (1.0 + 0.02 * lift) * sx).min(inner_w);
     let prism_h = (h - pad * 2.0) * (1.0 + 0.05 * lift) * sy;
     let prism_rect = Rect::from_center_size(
         vec2(ox + st.pos.value, rect.center().y),
@@ -800,29 +962,14 @@ fn studio_segment_inner(
         if let Some(hi_i) = hover_idx
             && hi_i != *selected
         {
-            let hr = Rect::from_min_size(
-                vec2(ox + item_w * hi_i as f32, rect.min.y + pad),
-                vec2(item_w, h - pad * 2.0),
-            );
+            let (hx0, hw) = cells[hi_i];
+            let hr = Rect::from_min_size(vec2(ox + hx0, rect.min.y + pad), vec2(hw, h - pad * 2.0));
             p.fill(hr, 4.5, pal.surface_tint.alpha(if dark { 0.045 } else { 0.042 }));
         }
     }
 
     let mat = studio_glass_material(ui.ctx, 14.0, 7.0, lift, vel_norm);
     ui.glass(id.with("g"), prism_rect, 4.5, mat, false);
-
-    let layouts: Vec<_> = labels
-        .iter()
-        .enumerate()
-        .map(|(i, lbl)| {
-            let st_txt = TextStyle::new(12.0).weight(if i == *selected {
-                Weight::Semibold
-            } else {
-                Weight::Medium
-            });
-            ui.layout_text(lbl, &st_txt)
-        })
-        .collect();
 
     let text_col = ui.surface.text_color();
     let quiet_col = ui.surface.secondary_color().fade(0.76);
@@ -859,10 +1006,8 @@ fn studio_segment_inner(
     }
 
     for (i, layout) in layouts.iter().enumerate() {
-        let cell = Rect::from_min_size(
-            vec2(ox + item_w * i as f32, rect.min.y + pad),
-            vec2(item_w, h - pad * 2.0),
-        );
+        let (cx0, cw) = cells[i];
+        let cell = Rect::from_min_size(vec2(ox + cx0, rect.min.y + pad), vec2(cw, h - pad * 2.0));
         let col = if i == *selected {
             text_col
         } else if hover_idx == Some(i) {
@@ -2342,6 +2487,393 @@ pub fn studio_pareto_chart(
     clicked_idx
 }
 
+/// Format an `[r, g, b]` triplet as uppercase `#RRGGBB`.
+pub fn format_hex_rgb(rgb: [u8; 3]) -> String {
+    format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
+}
+
+/// Parse `#RRGGBB` or `RRGGBB` (or 3-digit `#RGB`) into `[r, g, b]`.
+pub fn parse_hex_rgb(raw: &str) -> Option<[u8; 3]> {
+    let s = raw.trim().trim_start_matches('#');
+    if s.len() == 6 {
+        let r = u8::from_str_radix(&s[0..2], 16).ok()?;
+        let g = u8::from_str_radix(&s[2..4], 16).ok()?;
+        let b = u8::from_str_radix(&s[4..6], 16).ok()?;
+        Some([r, g, b])
+    } else if s.len() == 3 {
+        let r = u8::from_str_radix(&s[0..1], 16).ok()?;
+        let g = u8::from_str_radix(&s[1..2], 16).ok()?;
+        let b = u8::from_str_radix(&s[2..3], 16).ok()?;
+        Some([r * 17, g * 17, b * 17])
+    } else {
+        None
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct ColorPickerState {
+    open_t: Spring,
+    h: f32,
+    s: f32,
+    v: f32,
+    last_rgb: u32,
+    opened_frame: u64,
+    initialized: bool,
+}
+
+/// Pure-Rust Studio Glass HSV Color Picker (`30 px` chamfered swatch + hex capsule opening
+/// an `Order::Popup` 2D Saturation/Brightness spectrum, 6-stop Hue slider, `#RRGGBB` hex input,
+/// and 8 curated quick-pick swatches). Returns `true` whenever `rgb` changes.
+pub fn studio_color_picker_id(
+    ui: &mut Ui,
+    id_key: impl std::hash::Hash,
+    rgb: &mut [u8; 3],
+    hex_buf: &mut String,
+    active: bool,
+) -> bool {
+    let id = ui.make_id(("studio-color-picker", id_key));
+    let rect = ui.allocate_fixed(vec2(114.0, CONTROL_HEIGHT));
+    let r = ui.interact(id, rect, Sense::Click);
+    if r.hovered || r.held {
+        ui.ctx.cursor = Cursor::Pointer;
+    }
+
+    let mut is_open = ui.ctx.popup_open(id);
+    let mut st: ColorPickerState = ui.ctx.get(id.with("st"));
+    let packed = ((rgb[0] as u32) << 16) | ((rgb[1] as u32) << 8) | (rgb[2] as u32);
+    if !st.initialized || st.last_rgb != packed {
+        let c = Color::rgb(
+            rgb[0] as f32 / 255.0,
+            rgb[1] as f32 / 255.0,
+            rgb[2] as f32 / 255.0,
+        );
+        let (h, s, v) = c.to_hsv();
+        if !st.initialized || s > 0.01 {
+            st.h = h;
+        }
+        if !st.initialized || v > 0.01 {
+            st.s = s;
+        }
+        st.v = v;
+        st.last_rgb = packed;
+        st.initialized = true;
+        if !is_open || hex_buf.is_empty() {
+            *hex_buf = format_hex_rgb(*rgb);
+        }
+    }
+
+    if r.clicked {
+        is_open = !is_open;
+        ui.ctx.set_popup(id, is_open);
+        if is_open {
+            st.opened_frame = ui.ctx.frame;
+            *hex_buf = format_hex_rgb(*rgb);
+        }
+    }
+
+    let hov = ui
+        .ctx
+        .animate_bool(id.with("h"), r.hovered || is_open || active, anim_tuning(0.11));
+    let dark = ui.ctx.theme.dark;
+    let pal = active_palette(ui.ctx);
+    let cur_col = Color::rgb(
+        rgb[0] as f32 / 255.0,
+        rgb[1] as f32 / 255.0,
+        rgb[2] as f32 / 255.0,
+    );
+    let hex_disp = format_hex_rgb(*rgb);
+    let hex_l = ui.layout_text(&hex_disp, &TextStyle::new(11.4).weight(Weight::Medium));
+    let txt_col = ui.surface.text_color().fade(0.86 + 0.14 * hov);
+    let ico_col = ui.surface.secondary_color().fade(0.65 + 0.30 * hov);
+
+    {
+        let mut p = ui.painter();
+        let fill = if active || is_open {
+            pal.accent.alpha(if dark { 0.14 } else { 0.11 })
+        } else {
+            pal.surface_tint.alpha(if dark {
+                0.048 + 0.036 * hov
+            } else {
+                0.044 + 0.034 * hov
+            })
+        };
+        let border = if active || is_open {
+            pal.accent.alpha(0.68)
+        } else {
+            pal.border_tint.alpha(0.12 + 0.10 * hov)
+        };
+        p.fill(rect, 6.0, fill);
+        p.stroke(rect, 6.0, if active || is_open { 1.2 } else { 1.0 }, border);
+        let sw = Rect::from_center_size(vec2(rect.min.x + 16.0, rect.center().y), vec2(15.0, 15.0));
+        p.shadow(sw, Corner::Capsule, 5.0, cur_col.alpha(0.42));
+        p.fill(sw, Corner::Capsule, cur_col);
+        p.stroke(sw, Corner::Capsule, 1.0, Color::WHITE.alpha(0.38));
+        p.text(
+            vec2(rect.min.x + 30.0, rect.center().y - hex_l.size.y * 0.5),
+            &hex_l,
+            txt_col,
+        );
+        p.icon(
+            vec2(rect.max.x - 12.0, rect.center().y),
+            11.0,
+            Icon::Palette,
+            ico_col,
+        );
+    }
+
+    let dt = ui.ctx.dt;
+    if st
+        .open_t
+        .step_within(if is_open { 1.0 } else { 0.0 }, anim_tuning(0.13), dt, 0.005)
+    {
+        ui.ctx.request_repaint();
+    }
+    let open_v = st.open_t.value.clamp(0.0, 1.0);
+    let mut changed = false;
+
+    if is_open || open_v > 0.02 {
+        let pw = 240.0f32;
+        let ph = 248.0f32;
+        let room_below = ui.ctx.screen.max.y - rect.max.y - 12.0;
+        let open_above = room_below < ph && rect.min.y > ph + 16.0;
+        let px = rect
+            .min
+            .x
+            .clamp(ui.ctx.screen.min.x + 10.0, (ui.ctx.screen.max.x - pw - 10.0).max(10.0));
+        let anim_h = (ph * (0.76 + 0.24 * open_v)).max(40.0);
+        let py = if open_above {
+            rect.min.y - 6.0 - anim_h
+        } else {
+            rect.max.y + 6.0
+        };
+        let panel_r = Rect::from_min_size(vec2(px, py), vec2(pw, anim_h));
+        let pop_layer = ui
+            .ctx
+            .layer(id.with("cp-pop"), rust_glass::context::Order::Popup);
+
+        if is_open && ui.ctx.frame > st.opened_frame {
+            let outside = ui.ctx.pressed_outside(panel_r)
+                && !ui.ctx.input.pointer.is_some_and(|pt| rect.contains(pt));
+            if ui.ctx.input.take_key(rust_glass::input::Key::Escape) || outside {
+                is_open = false;
+                ui.ctx.set_popup(id, false);
+            }
+        }
+
+        let pad_r = Rect::from_min_size(vec2(panel_r.min.x + 12.0, panel_r.min.y + 12.0), vec2(216.0, 122.0));
+        let hue_r = Rect::from_min_size(vec2(panel_r.min.x + 12.0, pad_r.max.y + 10.0), vec2(216.0, 18.0));
+        let sw_y = hue_r.max.y + 10.0;
+        let hex_r = Rect::from_min_size(vec2(panel_r.min.x + 12.0, sw_y + 28.0), vec2(216.0, 30.0));
+        const QUICK: [[u8; 3]; 8] = [
+            [56, 189, 248],
+            [52, 211, 153],
+            [168, 85, 247],
+            [244, 114, 182],
+            [251, 146, 60],
+            [250, 204, 21],
+            [248, 113, 113],
+            [232, 235, 240],
+        ];
+
+        if is_open {
+            let _ = ui.ctx.interact(
+                id.with("cp-catch"),
+                panel_r,
+                ui.ctx.screen,
+                pop_layer,
+                Sense::Hover,
+            );
+            let sv_resp = ui.ctx.interact(id.with("cp-sv"), pad_r, panel_r, pop_layer, Sense::Drag);
+            if sv_resp.hovered || sv_resp.held {
+                ui.ctx.cursor = Cursor::Pointer;
+            }
+            if sv_resp.held
+                && let Some(pt) = sv_resp.pointer
+            {
+                st.s = ((pt.x - pad_r.min.x) / pad_r.width()).clamp(0.0, 1.0);
+                st.v = 1.0 - ((pt.y - pad_r.min.y) / pad_r.height()).clamp(0.0, 1.0);
+                let c = Color::from_hsv(st.h, st.s, st.v);
+                *rgb = [
+                    (c.r * 255.0).round() as u8,
+                    (c.g * 255.0).round() as u8,
+                    (c.b * 255.0).round() as u8,
+                ];
+                *hex_buf = format_hex_rgb(*rgb);
+                changed = true;
+            }
+
+            let hue_resp = ui.ctx.interact(id.with("cp-hue"), hue_r, panel_r, pop_layer, Sense::Drag);
+            if hue_resp.hovered || hue_resp.held {
+                ui.ctx.cursor = Cursor::Pointer;
+            }
+            if hue_resp.held
+                && let Some(pt) = hue_resp.pointer
+            {
+                st.h = ((pt.x - hue_r.min.x) / hue_r.width()).clamp(0.0, 0.999);
+                let c = Color::from_hsv(st.h, st.s.max(0.15), st.v.max(0.15));
+                *rgb = [
+                    (c.r * 255.0).round() as u8,
+                    (c.g * 255.0).round() as u8,
+                    (c.b * 255.0).round() as u8,
+                ];
+                *hex_buf = format_hex_rgb(*rgb);
+                changed = true;
+            }
+
+            for (qi, &qrgb) in QUICK.iter().enumerate() {
+                let qx = panel_r.min.x + 12.0 + qi as f32 * 27.5;
+                let qr = Rect::from_min_size(vec2(qx, sw_y), vec2(20.0, 20.0));
+                let qresp = ui.ctx.interact(id.with(("q", qi)), qr, panel_r, pop_layer, Sense::Click);
+                if qresp.hovered {
+                    ui.ctx.cursor = Cursor::Pointer;
+                }
+                if qresp.clicked {
+                    *rgb = qrgb;
+                    let c = Color::rgb(
+                        qrgb[0] as f32 / 255.0,
+                        qrgb[1] as f32 / 255.0,
+                        qrgb[2] as f32 / 255.0,
+                    );
+                    let (nh, ns, nv) = c.to_hsv();
+                    st.h = nh;
+                    st.s = ns;
+                    st.v = nv;
+                    *hex_buf = format_hex_rgb(*rgb);
+                    changed = true;
+                }
+            }
+        }
+
+        // Paint glass popover, 2D SV spectrum, 6-stop hue slider & quick swatches
+        let frost = studio_glass_frost(ui.ctx);
+        let pop_mat = Material {
+            refraction: 18.0,
+            depth: 10.0,
+            dispersion: 0.36,
+            blur: (5.0 + frost * 10.0).max(3.2),
+            haze: 0.10 + frost * 0.30,
+            rim: 0.84,
+            rim_width: 0.95,
+            shadow: 0.24,
+            shadow_radius: 18.0,
+            shadow_y: 8.0,
+            tint: Some(if dark {
+                pal.bg_top.alpha(0.92)
+            } else {
+                Color::WHITE.alpha(0.94)
+            }),
+            ..Material::CLEAR
+        };
+        let mut pop_glass = Glass::new(panel_r, 10.0, pop_mat);
+        pop_glass.darkness = Some(if dark { 1.0 } else { 0.0 });
+
+        let screen = ui.ctx.screen;
+        {
+            let mut p = ui.ctx.painter(pop_layer, screen);
+            p.opacity = open_v;
+            p.shadow(
+                panel_r.expand(1.0),
+                10.0,
+                18.0,
+                Color::BLACK.alpha(if dark { 0.52 } else { 0.18 }),
+            );
+            p.glass(&pop_glass);
+            p.stroke(
+                panel_r,
+                10.0,
+                1.0,
+                pal.border_tint.alpha(if dark { 0.18 } else { 0.15 }),
+            );
+
+            if open_v > 0.35 {
+                let base_hue = Color::from_hsv(st.h, 1.0, 1.0);
+                p.fill(pad_r, 8.0, base_hue);
+                p.gradient(pad_r, 8.0, Color::WHITE, Color::white(0.0), vec2(1.0, 0.0));
+                p.gradient(pad_r, 8.0, Color::black(0.0), Color::BLACK, vec2(0.0, 1.0));
+                p.stroke(pad_r, 8.0, 1.0, Color::WHITE.alpha(0.24));
+
+                let dot_pt = vec2(
+                    pad_r.min.x + st.s * pad_r.width(),
+                    pad_r.min.y + (1.0 - st.v) * pad_r.height(),
+                );
+                let dot_r = Rect::from_center_size(dot_pt, vec2(14.0, 14.0));
+                p.shadow(dot_r, Corner::Capsule, 5.0, Color::BLACK.alpha(0.55));
+                p.fill(dot_r, Corner::Capsule, cur_col);
+                p.stroke(dot_r, Corner::Capsule, 2.0, Color::WHITE);
+
+                // 6-stop smooth hue bar
+                let track = hue_r.shrink2(vec2(0.0, 4.0));
+                let seg_w = track.width() / 6.0;
+                for i in 0..6 {
+                    let sr = Rect::from_min_size(
+                        vec2(track.min.x + seg_w * i as f32, track.min.y),
+                        vec2(seg_w + 0.6, track.height()),
+                    );
+                    let ca = Color::from_hsv(i as f32 / 6.0, 0.95, 1.0);
+                    let cb = Color::from_hsv(((i + 1) % 6) as f32 / 6.0, 0.95, 1.0);
+                    p.gradient(sr, if i == 0 || i == 5 { 4.0 } else { 0.0 }, ca, cb, vec2(1.0, 0.0));
+                }
+                p.stroke(track, Corner::Capsule, 0.9, Color::WHITE.alpha(0.24));
+                let hcap = Rect::from_center_size(
+                    vec2(hue_r.min.x + st.h * hue_r.width(), hue_r.center().y),
+                    vec2(12.0, 16.0),
+                );
+                p.shadow(hcap, 4.0, 4.0, Color::BLACK.alpha(0.45));
+                p.fill(hcap, 4.0, Color::WHITE);
+                p.stroke(hcap, 4.0, 1.0, base_hue);
+
+                for (qi, &qrgb) in QUICK.iter().enumerate() {
+                    let qx = panel_r.min.x + 12.0 + qi as f32 * 27.5;
+                    let qr = Rect::from_min_size(vec2(qx, sw_y), vec2(20.0, 20.0));
+                    let qc = Color::rgb(
+                        qrgb[0] as f32 / 255.0,
+                        qrgb[1] as f32 / 255.0,
+                        qrgb[2] as f32 / 255.0,
+                    );
+                    p.fill(qr, Corner::Capsule, qc);
+                    p.stroke(
+                        qr,
+                        Corner::Capsule,
+                        if *rgb == qrgb { 2.0 } else { 1.0 },
+                        if *rgb == qrgb {
+                            Color::WHITE
+                        } else {
+                            Color::WHITE.alpha(0.28)
+                        },
+                    );
+                }
+            }
+        }
+
+        // Interactive Hex text input inside the popover (`#RRGGBB`)
+        if is_open && open_v > 0.65 {
+            let mut pop_ui = Ui::new(ui.ctx, pop_layer, id.with("hex-ui"), hex_r);
+            pop_ui.clip = panel_r;
+            let before_hex = hex_buf.clone();
+            let _ = studio_text_input(&mut pop_ui, hex_buf, "#RRGGBB (e.g. #38BDF8)", 216.0);
+            if *hex_buf != before_hex
+                && let Some(parsed) = parse_hex_rgb(hex_buf)
+            {
+                *rgb = parsed;
+                let c = Color::rgb(
+                    parsed[0] as f32 / 255.0,
+                    parsed[1] as f32 / 255.0,
+                    parsed[2] as f32 / 255.0,
+                );
+                let (nh, ns, nv) = c.to_hsv();
+                st.h = nh;
+                st.s = ns;
+                st.v = nv;
+                changed = true;
+            }
+        }
+    }
+
+    st.last_rgb = ((rgb[0] as u32) << 16) | ((rgb[1] as u32) << 8) | (rgb[2] as u32);
+    ui.ctx.set(id.with("st"), st);
+    changed
+}
+
 #[cfg(test)]
 mod dynamic_list_tests {
     use super::*;
@@ -2487,5 +3019,19 @@ mod dynamic_list_tests {
             studio_progress_bar(ui, 0.65, 180.0, 5.0, Color::WHITE);
         });
         ctx.end_frame();
+    }
+
+    #[test]
+    fn segment_autofit_gives_longer_labels_proportional_room_and_hex_parses() {
+        let cells = compute_segment_cells(&[26.0, 22.0, 54.0], 180.0, SegmentSizing::AutoFit);
+        assert_eq!(cells.len(), 3);
+        assert!(cells[2].1 > cells[0].1 + 20.0, "Compact must get wider cell than Grid: {cells:?}");
+        let total: f32 = cells.iter().map(|c| c.1).sum();
+        assert!((total - 180.0).abs() < 0.05);
+
+        assert_eq!(parse_hex_rgb("#38BDF8"), Some([56, 189, 248]));
+        assert_eq!(parse_hex_rgb("f0a"), Some([255, 0, 170]));
+        assert_eq!(parse_hex_rgb("nope"), None);
+        assert_eq!(format_hex_rgb([56, 189, 248]), "#38BDF8");
     }
 }

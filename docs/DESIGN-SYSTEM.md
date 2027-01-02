@@ -72,3 +72,30 @@ Every Studio Glass primitive MUST honor the user's three global optical controls
 4. If it renders glass or motion, does it consume `studio_glass_material` / `studio_glass_frost` / `studio_liquidity` / `anim_tuning`?
 5. Are hover, press, active, disabled, and touch-friendly hit zones all handled with zero 1-frame layout snaps?
 6. Is it exported in `src/lib.rs` and covered by unit tests?
+
+---
+
+## 6. Component Animation & Tactility Matrix (`v0.4.1`)
+
+Every interactive control in `studio-glass` follows one consistent physics language (`anim_tuning(base_secs)`) so expanding, sliding, hovering, and dismissing feel unified across the whole desktop studio:
+
+| Component | Entry / Expand Animation | Selection / State Motion | Hover & Press Tactility | Drag Parity | Sizing / Options |
+| --- | --- | --- | --- | --- | --- |
+| `top_glass_nav` | Instant mount | Spring prism glide (`pos`, `vel`) + velocity stretch (`sx`, `sy`) | Hover rim highlight + lift zoom | Full click + drag scrub | Equal tab cells |
+| `split_rail_nav` | Instant mount | Vertical spring pill glide + liquid stretch | Hover tint + lift | Full click + drag scrub | Full rail width |
+| `studio_segment` / `studio_segment_sized_id` | Instant mount | Spring prism glide (`pos` + `width_sp`) + edge rubber-band | Hover text brightness + lift | Full click + drag scrub | `SegmentSizing::Equal` (auto-upgrades if cramped) or `SegmentSizing::AutoFit` (proportional label width) |
+| `studio_anchor_grid` | Instant mount | 2D spring dot glide (`x`, `y`) + velocity stretch | Hover cell glow | Full 2D click + drag scrub | Fixed 3×2 screen bezel grid |
+| `studio_collapsible` | Smooth spring height + cubic smoothstep fade + proportional gap collapse (`0.0 px` floor) | Zero tail jump on close | — | — | Content-measured, zero 1-frame flash |
+| `studio_toggle` / `studio_toggle_id` | Instant mount | Spring thumb slide + track color lerp | Hover highlight | Click | Standard `40×22 px` pill |
+| `studio_slider` / `studio_slider_id` | Instant mount | Smooth thumb tracking + fluid fill | Hover thumb enlargement | Full drag scrub | Optional live value badge |
+| `studio_picker` / `studio_picker_id` | Keyed popup fade + scale | Smooth hover highlight row | Hover rim + press compression | Click | Auto-flip above/below viewport |
+| `studio_button` / `studio_button_id` | Instant mount | Active accent fill transition | `0.5 px` press compression + hover Fresnel edge light | Click | Primary / secondary / danger |
+| `studio_icon_button_id` | Instant mount | Active tinted halo | Crisp `rust_glass::Icon` vector + hover halo + press inset | Click | Square touch-safe micro-button + adaptive tooltip |
+| `studio_color_picker_id` | Popup popover open | Live 2D SV spectrum drag + Hue slider drag + `#RRGGBB` hex sync | Swatch hover ring + instant preview | Drag inside SV square & Hue bar | Preset swatches + free custom RGB |
+| `StudioToastQueue` / `draw_studio_toasts` | Spring slide-down + fade-in | Smooth stack reflow + lifetime progress bar + spring fade-out | Click-to-dismiss | Click | `StudioToastStackMode::Single` (replace) or `Cascade` (up to 3) |
+| `studio_tooltip` | Viewport-clamped instant hover overlay | Adaptive wrap (`160–320 px`, `<= 44%` window width) | Auto-flips above/below | — | Never clips floating windows |
+| `studio_pareto_chart` | Wrapped in `studio_collapsible` | Interactive hover halo + active ring | Hover tooltip card + click-to-select | Hover / click | `Size` / `Speed` axis toggle |
+
+### Palette System (`StudioPalette`)
+Supports **6 studio palettes** (each with calibrated Dark & Light WCAG-legible variants):
+- `Monochrome`, `StudioAmber`, `MineralJade`, `Rosewood`, `Cobalt`, and **`Custom`** (user-driven RGB via `set_custom_palette_rgb(r, g, b)` with automatic Dark highlight brightening and Light contrast darkening).

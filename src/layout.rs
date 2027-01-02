@@ -256,8 +256,8 @@ pub fn silent_scroll<R>(
     out
 }
 
-/// Spring-animated expandable / collapsible section (`0 px` when closed, smooth clipped height
-/// and opacity reveal when opening or closing — zero 1-frame snap or layout pop!).
+/// Spring-animated expandable / collapsible section (`0 px` when closed, silky clipped height,
+/// proportional spacing collapse, and smoothstep opacity reveal — zero final-frame pop!).
 pub fn studio_collapsible(
     ui: &mut Ui,
     id_key: impl std::hash::Hash,
@@ -270,13 +270,13 @@ pub fn studio_collapsible(
         .try_get(id.with("sp"))
         .unwrap_or_else(|| Spring::new(if open { 1.0 } else { 0.0 }));
     let target = if open { 1.0 } else { 0.0 };
-    if sp.step_within(target, anim_tuning(0.15), ui.ctx.dt, 0.004) {
+    if sp.step_within(target, anim_tuning(0.15), ui.ctx.dt, 0.001) {
         ui.ctx.request_repaint();
     }
     ui.ctx.set(id.with("sp"), sp);
 
     let t = sp.value.clamp(0.0, 1.0);
-    if !open && t <= 0.01 {
+    if !open && t <= 0.002 {
         return;
     }
 
@@ -286,20 +286,21 @@ pub fn studio_collapsible(
     } else {
         0.0
     };
-    let start_y = ui.cursor.y + gap;
+    let eff_gap = if t >= 0.996 { gap } else { gap * t };
+    let start_y = ui.cursor.y + eff_gap;
     let body_max = Rect {
         min: vec2(ui.cursor.x, start_y),
         max: vec2((ui.cursor.x + w).max(ui.cursor.x + 1.0), start_y + 1.0e5),
     };
 
     let prev_h: f32 = ui.ctx.try_get(id.with("h")).unwrap_or(0.0);
-    let measuring_first_frame = prev_h <= 1.0 && t < 0.995;
-    let clip_h = if t >= 0.995 {
+    let measuring_first_frame = prev_h <= 1.0 && t < 0.996;
+    let clip_h = if t >= 0.996 {
         1.0e5
     } else if measuring_first_frame {
         0.0
     } else {
-        (prev_h * t).max(1.0)
+        (prev_h * t).max(0.0)
     };
 
     let old_clip = ui.clip;
@@ -308,10 +309,11 @@ pub fn studio_collapsible(
         let clip_r = Rect::from_min_size(vec2(ui.cursor.x - 16.0, start_y), vec2(w + 32.0, clip_h));
         ui.clip = ui.clip.intersect(clip_r);
     }
+    let smooth_alpha = t * t * (3.0 - 2.0 * t);
     ui.opacity = if measuring_first_frame {
         0.0
     } else {
-        old_opacity * (0.08 + 0.92 * t).clamp(0.0, 1.0)
+        (old_opacity * smooth_alpha).clamp(0.0, 1.0)
     };
 
     let (_, used) = ui.in_rect_sized(id.with("body"), body_max, f);
@@ -327,14 +329,18 @@ pub fn studio_collapsible(
         }
     }
     let alloc_h = if measuring_first_frame {
-        // Avoid 1-frame empty vertical gap before first height measurement completes.
         0.0
-    } else if t >= 0.995 {
+    } else if t >= 0.996 {
         full_h
     } else {
         (full_h * t).max(0.0)
     };
-    if alloc_h > 0.0 {
+    if alloc_h > 0.01 {
+        // Scale the outer vertical spacing smoothly alongside height so closing glides to
+        // exact 0 px with ZERO abrupt jump when the collapsible unmounts!
+        if gap > 0.0 && t < 0.996 {
+            ui.cursor.y -= gap - eff_gap;
+        }
         let _ = ui.allocate_min(vec2(w, alloc_h), vec2(w.min(120.0), alloc_h));
     }
 }

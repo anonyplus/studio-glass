@@ -337,9 +337,254 @@ pub fn draw_undo_toast_bar(
     }
 }
 
+/// Stacking policy for [`draw_studio_toasts`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum StudioToastStackMode {
+    /// Show only one notification at a time (a newer notice cleanly replaces the previous one).
+    Single,
+    /// Stack up to 3 active notifications vertically with spring-animated slot transitions.
+    #[default]
+    Cascade,
+}
+
+/// One queued in-app Studio Glass notification toast.
+#[derive(Clone, Debug)]
+pub struct StudioToastItem {
+    pub id: u64,
+    pub icon: Option<Icon>,
+    pub message: String,
+    pub is_error: bool,
+    pub created_at: Option<f64>,
+    pub duration_secs: f64,
+    pub reveal: Spring,
+    pub slot_y: Spring,
+}
+
+/// Host-owned managed in-app toast queue with configurable stacking, duration, and click-to-dismiss.
+#[derive(Clone, Debug, Default)]
+pub struct StudioToastQueue {
+    next_id: u64,
+    items: Vec<StudioToastItem>,
+}
+
+impl StudioToastQueue {
+    pub fn push(
+        &mut self,
+        icon: Option<Icon>,
+        message: impl Into<String>,
+        is_error: bool,
+        stack_mode: StudioToastStackMode,
+        duration_secs: f64,
+    ) {
+        self.next_id = self.next_id.wrapping_add(1).max(1);
+        let entry = StudioToastItem {
+            id: self.next_id,
+            icon,
+            message: message.into(),
+            is_error,
+            created_at: None,
+            duration_secs: duration_secs.clamp(1.2, 10.0),
+            reveal: Spring::new(0.0),
+            slot_y: Spring::new(0.0),
+        };
+        match stack_mode {
+            StudioToastStackMode::Single => {
+                self.items.clear();
+                self.items.push(entry);
+            }
+            StudioToastStackMode::Cascade => {
+                self.items.push(entry);
+                while self.items.len() > 3 {
+                    self.items.remove(0);
+                }
+            }
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn clear(&mut self) {
+        self.items.clear();
+    }
+}
+
+/// Render all active toasts in `queue` at the top-center of `ctx.screen` on `Order::Toast`
+/// with spring slide-in/out, subtle lifetime progress bar, and click-to-dismiss.
+pub fn draw_studio_toasts(ctx: &mut Context, queue: &mut StudioToastQueue) {
+    if queue.items.is_empty() {
+        return;
+    }
+    let now = ctx.time;
+    let dt = ctx.dt;
+    let screen = ctx.screen;
+    let dark = ctx.theme.dark;
+    let pal = active_palette(ctx);
+    let layer = ctx.layer(Id::new("studio-toast-layer"), rust_glass::context::Order::Toast);
+
+    let mut dismissed: Vec<u64> = Vec::new();
+    let top_base = screen.min.y + 66.0;
+    let row_stride = 44.0f32;
+    let mut need_repaint = false;
+
+    for (idx, item) in queue.items.iter_mut().enumerate() {
+        let born = *item.created_at.get_or_insert(now);
+        let age = (now - born).max(0.0);
+        let expiring = age >= item.duration_secs;
+        let target_rev = if expiring { 0.0 } else { 1.0 };
+        let target_y = top_base + idx as f32 * row_stride;
+
+        if age < 0.001 && item.slot_y.value <= 1.0 {
+            item.slot_y = Spring::new(target_y - 14.0);
+        }
+        let m1 = item
+            .reveal
+            .step_within(target_rev, anim_tuning(0.13), dt, 0.005);
+        let m2 = item
+            .slot_y
+            .step_within(target_y, anim_tuning(0.14), dt, 0.15);
+        if m1 || m2 || !expiring {
+            need_repaint = true;
+        }
+        let rv = item.reveal.value.clamp(0.0, 1.0);
+        if expiring && rv <= 0.015 {
+            dismissed.push(item.id);
+            continue;
+        }
+
+        let max_w = (screen.width() - 48.0).clamp(180.0, 440.0);
+        let style = TextStyle::new(12.0)
+            .weight(Weight::Medium)
+            .truncate(max_w - 56.0);
+        let layout = ctx.text.layout(&item.message, &style);
+        let tw = (layout.size.x + 54.0).clamp(132.0, max_w);
+        let th = 36.0f32;
+        let cy = item.slot_y.value + (1.0 - rv) * -10.0;
+        let rect = Rect::from_center_size(vec2(screen.center().x, cy), vec2(tw, th));
+
+        let tid = Id::new(("studio-toast", item.id));
+        let resp = ctx.interact(tid, rect, screen, layer, Sense::Click);
+        if resp.hovered {
+            ctx.cursor = Cursor::Pointer;
+        }
+        if resp.clicked {
+            dismissed.push(item.id);
+            continue;
+        }
+
+        let kind = if item.is_error {
+            ToastKind::Warning
+        } else {
+            ToastKind::Success
+        };
+        let colors = ToastColors::for_backdrop(if dark { pal.bg_top } else { Color::WHITE }, kind);
+        let accent = if item.is_error {
+            Color::hex(0xEF4444)
+        } else {
+            pal.accent
+        };
+        let frac = (1.0 - age / item.duration_secs).clamp(0.0, 1.0) as f32;
+        let mut glass = Glass::new(
+            rect,
+            10.0,
+            Material {
+                refraction: 14.0,
+                depth: 7.0,
+                blur: 6.0,
+                rim: 0.78,
+                shadow: 0.22,
+                shadow_radius: 14.0,
+                shadow_y: 5.0,
+                tint: Some(colors.surface),
+                ..Material::CLEAR
+            },
+        );
+        glass.darkness = Some(if dark { 1.0 } else { 0.0 });
+
+        let mut p = ctx.painter(layer, screen);
+        p.opacity = rv;
+        p.shadow(
+            rect.expand(1.0),
+            10.0,
+            14.0,
+            Color::BLACK.alpha(if dark { 0.44 } else { 0.14 }),
+        );
+        p.glass(&glass);
+        p.stroke(
+            rect,
+            10.0,
+            1.0,
+            if item.is_error {
+                accent.alpha(0.45)
+            } else {
+                pal.border_tint.alpha(if dark { 0.18 } else { 0.16 })
+            },
+        );
+        let ico = item.icon.unwrap_or(if item.is_error {
+            Icon::Warning
+        } else {
+            Icon::Check
+        });
+        p.icon(
+            vec2(rect.min.x + 18.0, rect.center().y),
+            14.0,
+            ico,
+            if item.is_error {
+                Color::hex(0xF87171)
+            } else {
+                accent
+            },
+        );
+        p.text(
+            vec2(rect.min.x + 34.0, rect.center().y - layout.size.y * 0.5),
+            &layout,
+            colors.foreground,
+        );
+        // Whisper-thin lifetime progress bar at bottom edge
+        let bar_w = (rect.width() - 20.0).max(8.0);
+        let bar_r = Rect::from_min_size(
+            vec2(rect.min.x + 10.0, rect.max.y - 2.6),
+            vec2(bar_w * frac, 1.6),
+        );
+        p.fill(bar_r, 0.8, accent.alpha(0.75));
+    }
+
+    if !dismissed.is_empty() {
+        queue.items.retain(|it| !dismissed.contains(&it.id));
+        need_repaint = true;
+    }
+    if need_repaint && !queue.items.is_empty() {
+        ctx.request_repaint_after(std::time::Duration::from_millis(16));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toast_queue_honors_single_vs_cascade_caps() {
+        let mut q = StudioToastQueue::default();
+        q.push(Some(Icon::Check), "One", false, StudioToastStackMode::Single, 3.0);
+        q.push(Some(Icon::Check), "Two", false, StudioToastStackMode::Single, 3.0);
+        assert_eq!(q.len(), 1);
+        q.clear();
+        for i in 0..5 {
+            q.push(
+                Some(Icon::Check),
+                format!("Item {i}"),
+                false,
+                StudioToastStackMode::Cascade,
+                3.0,
+            );
+        }
+        assert_eq!(q.len(), 3);
+    }
 
     fn luminance(c: Color) -> f32 {
         fn linear(x: f32) -> f32 {

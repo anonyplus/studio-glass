@@ -1,12 +1,14 @@
 //! Color palettes, global animation-speed scaling, theme synchronization, and atmospheric canvas.
 
 use rust_glass::prelude::*;
-use std::sync::atomic::{AtomicU8, AtomicU16, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU16, AtomicU32, Ordering};
 
 static ACTIVE_PALETTE: AtomicU8 = AtomicU8::new(0);
 static ACTIVE_ANIM_SPEED_X100: AtomicU16 = AtomicU16::new(100);
+static CUSTOM_ACCENT_RGB: AtomicU32 = AtomicU32::new(0x38BDF8);
 
-/// Curated studio color palettes supporting both Dark and Light appearances.
+/// Curated studio color palettes supporting both Dark and Light appearances,
+/// plus a user-defined [`Self::Custom`] accent palette via [`set_custom_palette_rgb`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum StudioPalette {
     /// Neutral architectural graphite & crisp white/obsidian accents.
@@ -18,18 +20,23 @@ pub enum StudioPalette {
     MineralJade = 2,
     /// Dusty rosewood with muted champagne gold secondary accent.
     Rosewood = 3,
+    /// Deep architectural cobalt with ice-cyan secondary accent.
+    Cobalt = 4,
+    /// User-chosen custom accent RGB configured via [`set_custom_palette_rgb`].
+    Custom = 5,
 }
 
 impl StudioPalette {
-    /// All built-in palettes in stable display order.
+    /// Built-in curated palettes in stable display order.
     pub const ALL: &'static [Self] = &[
         Self::Monochrome,
         Self::StudioAmber,
         Self::MineralJade,
         Self::Rosewood,
+        Self::Cobalt,
     ];
 
-    /// Zero-based index matching [`Self::ALL`].
+    /// Zero-based index.
     pub fn index(self) -> usize {
         self as usize
     }
@@ -40,6 +47,8 @@ impl StudioPalette {
             1 => Self::StudioAmber,
             2 => Self::MineralJade,
             3 => Self::Rosewood,
+            4 => Self::Cobalt,
+            5 => Self::Custom,
             _ => Self::Monochrome,
         }
     }
@@ -51,6 +60,81 @@ impl StudioPalette {
             Self::StudioAmber => "Studio Amber",
             Self::MineralJade => "Mineral Jade",
             Self::Rosewood => "Rosewood",
+            Self::Cobalt => "Cobalt",
+            Self::Custom => "Custom",
+        }
+    }
+}
+
+/// Configure the user-chosen RGB accent for [`StudioPalette::Custom`].
+pub fn set_custom_palette_rgb(r: u8, g: u8, b: u8) {
+    let packed = ((r as u32) << 16) | ((g as u32) << 8) | (b as u32);
+    CUSTOM_ACCENT_RGB.store(packed, Ordering::Relaxed);
+}
+
+/// Return the currently configured RGB accent for [`StudioPalette::Custom`].
+pub fn custom_palette_rgb() -> (u8, u8, u8) {
+    let v = CUSTOM_ACCENT_RGB.load(Ordering::Relaxed);
+    (((v >> 16) & 0xFF) as u8, ((v >> 8) & 0xFF) as u8, (v & 0xFF) as u8)
+}
+
+fn custom_palette_spec(dark: bool) -> PaletteSpec {
+    let (r, g, b) = custom_palette_rgb();
+    let raw = Color::rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
+    let (h, s, v) = raw.to_hsv();
+    // Normalize value/saturation per theme so user-picked accents remain WCAG-legible
+    // on both Obsidian Dark and Chalk Light surfaces without washing out!
+    let accent = if dark {
+        Color::from_hsv(h, s.clamp(0.10, 0.92), v.clamp(0.68, 0.98))
+    } else {
+        Color::from_hsv(h, s.clamp(0.14, 0.96), v.clamp(0.28, 0.72))
+    };
+    let sec_h = (h + 0.11).fract();
+    let secondary = if dark {
+        Color::from_hsv(sec_h, (s * 0.85).clamp(0.15, 0.86), v.clamp(0.64, 0.94))
+    } else {
+        Color::from_hsv(sec_h, (s * 0.88).clamp(0.18, 0.90), v.clamp(0.32, 0.68))
+    };
+    if dark {
+        let bg_top = Color::hex(0x090A0D).lerp(accent, 0.035);
+        let bg_bot = Color::hex(0x111318).lerp(accent, 0.048);
+        let pool_top = Color::from_hsv(h, s.clamp(0.22, 0.78), 0.42).alpha(0.24);
+        let pool_br = Color::from_hsv(sec_h, s.clamp(0.20, 0.72), 0.36).alpha(0.20);
+        let pool_bl = Color::from_hsv((h + 0.88).fract(), s.clamp(0.18, 0.65), 0.28).alpha(0.18);
+        let br = ((bg_bot.r * 255.0) as u32).clamp(24, 72);
+        let bg_g = ((bg_bot.g * 255.0) as u32).clamp(24, 72);
+        let bb = ((bg_bot.b * 255.0) as u32).clamp(24, 72);
+        PaletteSpec {
+            accent,
+            secondary,
+            bg_top,
+            bg_bot,
+            pool_top,
+            pool_br,
+            pool_bl,
+            surface_tint: Color::hex(0xF4F6FA).lerp(accent, 0.06),
+            border_tint: Color::hex(0xE8ECF4).lerp(accent, 0.08),
+            spec_tint: Color::WHITE.lerp(accent, 0.14),
+            dwm_border_bgr: (bb << 16) | (bg_g << 8) | br,
+        }
+    } else {
+        let bg_top = Color::hex(0xF4F5F8).lerp(accent, 0.032);
+        let bg_bot = Color::hex(0xE9ECF1).lerp(accent, 0.044);
+        let pool_top = Color::from_hsv(h, s.clamp(0.24, 0.68), 0.90).alpha(0.24);
+        let pool_br = Color::from_hsv(sec_h, s.clamp(0.20, 0.62), 0.88).alpha(0.19);
+        let pool_bl = Color::from_hsv((h + 0.88).fract(), s.clamp(0.16, 0.55), 0.86).alpha(0.14);
+        PaletteSpec {
+            accent,
+            secondary,
+            bg_top,
+            bg_bot,
+            pool_top,
+            pool_br,
+            pool_bl,
+            surface_tint: Color::hex(0x161920).lerp(accent, 0.10),
+            border_tint: Color::hex(0x161920).lerp(accent, 0.12),
+            spec_tint: Color::WHITE,
+            dwm_border_bgr: 0x00DA_D8D5,
         }
     }
 }
@@ -179,6 +263,33 @@ pub fn palette(theme: StudioPalette, dark: bool) -> PaletteSpec {
             spec_tint: Color::WHITE,
             dwm_border_bgr: 0x00E0_D5DA,
         },
+        (StudioPalette::Cobalt, true) => PaletteSpec {
+            accent: Color::hex(0x52A8FF),
+            secondary: Color::hex(0x38E2C8),
+            bg_top: Color::hex(0x070A10),
+            bg_bot: Color::hex(0x0F1520),
+            pool_top: Color::hex(0x16427C).alpha(0.28),
+            pool_br: Color::hex(0x104A56).alpha(0.22),
+            pool_bl: Color::hex(0x1A284A).alpha(0.20),
+            surface_tint: Color::hex(0xEDF4FF),
+            border_tint: Color::hex(0xDCE8FF),
+            spec_tint: Color::hex(0xC2DCFF),
+            dwm_border_bgr: 0x0033_251A,
+        },
+        (StudioPalette::Cobalt, false) => PaletteSpec {
+            accent: Color::hex(0x1D68C4),
+            secondary: Color::hex(0x0E8E88),
+            bg_top: Color::hex(0xEEF2F7),
+            bg_bot: Color::hex(0xE1E8F1),
+            pool_top: Color::hex(0x8AC0FA).alpha(0.24),
+            pool_br: Color::hex(0x87DED4).alpha(0.18),
+            pool_bl: Color::hex(0xB3CCF0).alpha(0.15),
+            surface_tint: Color::hex(0x142033),
+            border_tint: Color::hex(0x142033),
+            spec_tint: Color::WHITE,
+            dwm_border_bgr: 0x00E4_DDD6,
+        },
+        (StudioPalette::Custom, dark) => custom_palette_spec(dark),
         (StudioPalette::Monochrome, true) => PaletteSpec {
             accent: Color::hex(0xE8EBF0),
             secondary: Color::hex(0x9BA4B4),
