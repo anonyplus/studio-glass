@@ -1,0 +1,18 @@
+name: Feature request
+description: Propose a reusable Studio Glass UI primitive, optical mode, or physics upgrade.
+type: Feature
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or reuse need
+      description: Where is this primitive needed and how does it fit the Studio Glass design system?
+    validations:
+      required: true
+  - type: textarea
+    id: contract
+    attributes:
+      label: Optical & interaction contract
+      description: Dark/Light calibration, keyboard/drag/touch behavior, and keyed ID support.
+    validations:
+      required: true

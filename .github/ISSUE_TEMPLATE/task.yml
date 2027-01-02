@@ -1,0 +1,16 @@
+name: Task
+description: Track bounded maintenance, documentation, or consolidation work in Studio Glass.
+type: Task
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Bounded outcome
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance checks
+    validations:
+      required: true
