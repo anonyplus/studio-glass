@@ -7,10 +7,11 @@
 ## 1. Visual Philosophy & Prismatic Identity
 
 1. **Calm Architectural Base:** At rest, surfaces stay quiet Monochrome (or the user's chosen Studio Amber, Mineral Jade, or Rosewood palette). High-frequency chrome uses subtle hairline strokes, `30 px` rhythm, and disciplined chamfers so the user's own dictated words remain the hero.
-2. **Prismatic Light as Motion & Voice Energy:** Murmur's iconic 5-ribbon spectral rainbow (`PRISM_SPECTRUM`: Rose-Coral → Champagne Gold → Mint-Aqua → Sky-Cyan → Orchid-Violet) represents *refraction through crystal glass* and *live acoustic energy*.
-   - **At rest:** Subtle `1.25 px` edge catchlights on active crystal prisms (`top_glass_nav`, `studio_segment`, `studio_anchor_grid`, `split_rail_item`).
-   - **In motion / hover / press:** Prismatic dispersion and edge catchlights brighten smoothly proportionally to `lift` and spring velocity.
-   - **While listening:** Full 5-ribbon flowing acoustic refraction inside the floating indicator and subtle active-recording pulse accents across History, Top Bar, and Quick Note.
+2. **Real Optical Refraction (No Painted Stripes):** Murmur's iconic 5-ribbon spectral rainbow (`PRISM_SPECTRUM`: Rose-Coral → Champagne Gold → Mint-Aqua → Sky-Cyan → Orchid-Violet) belongs to *live acoustic energy* (the floating indicator ribbons, listening waveforms, and active accents) — **never** painted as flat pastel stripes across static chrome or glass pills.
+   - **At rest:** Crisp white Fresnel top specular edge (`draw_prism_catchlight`) plus genuine GPU refraction through the background via `rust-glass` (`blur >= 3.1` to guarantee the fast 3-tap RGB dispersion path on integrated GPUs instead of the 64-step bicubic loop).
+   - **Light mode:** Uses translucent glass tint (`0.08 + frost * 0.28`) so real backdrop content refracts visibly instead of an opaque white box, and avoids muddy dark-shadow smudges under monochrome accent bars.
+   - **In motion / hover / press:** Prismatic dispersion (`chromatic_aberration`) and optical stretch (`sx`, `sy`) respond smoothly to spring velocity and drag lift.
+   - **While listening:** Full 5-ribbon flowing acoustic refraction inside the floating indicator and live audio level meters.
 3. **Never Shout at Rest:** Avoid rainbow gradients on static backgrounds or resting body text. Spectral color should always feel optically motivated (an edge catching light, a moving lens refracting, or live voice energy).
 
 ---
@@ -34,10 +35,10 @@ Every Studio Glass primitive MUST honor the user's three global optical controls
 
 1. **Glass Frost (`glass_tint`, `0.0..=1.0`):**
    - Read via `studio_glass_frost(ctx)` and applied automatically by `studio_glass_material(ctx, ...)` and `GlassOptics::to_material_for(ctx)`.
-   - Controls real Gaussian blur (`1.4 px → 12 px`), frosted diffusion haze (`0 → 0.44`), and surface/card frost alpha across `top_glass_nav`, `studio_segment`, `studio_anchor_grid`, `split_rail_item`, `studio_picker`, `studio_surface`, and Murmur's floating indicator optics.
+   - Controls real Gaussian blur (`3.1 px → 12.6 px`, staying strictly above `rust-glass`'s `3.0 px` 64-step bicubic threshold so integrated GPUs stay silky-smooth at 60–144 Hz), frosted diffusion haze, and translucent tint alpha across `top_glass_nav`, `split_rail_nav`, `studio_segment`, `studio_anchor_grid`, `studio_picker`, `studio_surface`, and Murmur's floating indicator optics.
 2. **Liquid Stretch (`liquidity`, `0.0..=1.0`):**
    - Read via `studio_liquidity(ctx)`.
-   - Governs velocity-driven horizontal/vertical lens stretch (`sx`, `sy`), optical refraction boost, and chromatic edge dispersion whenever any crystal prism slides or drags (`top_glass_nav`, `studio_segment`, `studio_anchor_grid`, and the floating indicator's morphing/gliding springs).
+   - Governs velocity-driven horizontal/vertical lens stretch (`sx`, `sy`), optical refraction boost, and chromatic edge dispersion whenever any crystal prism slides or drags (`top_glass_nav`, `split_rail_nav`, `studio_segment`, `studio_anchor_grid`, and the floating indicator's morphing/gliding springs).
 3. **Animation Speed (`anim_speed`, `0.5..=2.0`):**
    - Applied uniformly through `anim_tuning(base_secs)`. Every spring, reveal, toggle, and hover transition scales smoothly without breaking damping ratios.
 
@@ -45,9 +46,13 @@ Every Studio Glass primitive MUST honor the user's three global optical controls
 
 ## 4. Interaction & Tactile Physics Standard
 
-- **Click AND Drag Parity:** Every multi-option bay (`top_glass_nav`, `studio_segment`, `studio_anchor_grid`) uses `Sense::Drag` with shared physics:
-  - Click anywhere to spring-glide immediately.
+- **Click AND Drag Parity:** Every multi-option bay (`top_glass_nav`, `split_rail_nav`, `studio_segment`, `studio_anchor_grid`) uses `Sense::Drag` with shared physics:
+  - Click anywhere to spring-glide immediately with zero backward bounce (drag engagement uses absolute screen-space movement threshold, never hold-time snapping back to a lagging spring).
   - Hold and scrub across options with edge rubber-banding, lift magnification, and live nearest-option selection.
+- **Viewport-Adaptive Tooltips (`studio_tooltip`):**
+  - Never clip against floating or narrow window edges and never obscure a tiny window. Wrap width scales dynamically with window width (`<= 44%`, clamped `160–320 px` text width), flips cleanly above/below the anchor, and clamps inside all four viewport edges.
+- **Live Instrument Primitives (`studio_level_meter`, `studio_pareto_chart`):**
+  - Share the exact `CONTROL_HEIGHT`, chamfer, palette, and frost tokens so audio telemetry and analytical charts feel native to the same studio instrument.
 - **Subtle Tactile Micro-Feedback:** Even standard `studio_button` controls compress slightly (`0.5 px` inset) on press and catch a faint prismatic edge light on hover so the interface feels physically responsive rather than flat bitmap rectangles.
 - **Zero 1-Frame Glitches:**
   - `studio_surface` measures child content *first* and paints its exact-height backing on `Order::Background` on the same frame.

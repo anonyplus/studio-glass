@@ -21,12 +21,12 @@ pub mod nav;
 pub mod theme;
 
 pub use controls::{
-    ParetoChartConfig, ParetoPoint, StudioBtn, studio_anchor_grid, studio_badge, studio_button,
-    studio_button_id, studio_button_min_w, studio_info_button, studio_label_tip,
-    studio_palette_swatches, studio_pareto_chart, studio_password_input, studio_picker,
-    studio_picker_id, studio_progress_bar, studio_search_input, studio_segment, studio_segment_id,
-    studio_shortcut_id, studio_slider, studio_slider_id, studio_text_input, studio_toggle,
-    studio_toggle_id,
+    ParetoChartConfig, ParetoPoint, StudioBtn, compute_adaptive_tooltip_rect, studio_anchor_grid,
+    studio_badge, studio_button, studio_button_id, studio_button_min_w, studio_info_button,
+    studio_label_tip, studio_level_meter, studio_palette_swatches, studio_pareto_chart,
+    studio_password_input, studio_picker, studio_picker_id, studio_progress_bar,
+    studio_search_input, studio_segment, studio_segment_id, studio_shortcut_id, studio_slider,
+    studio_slider_id, studio_text_input, studio_toggle, studio_toggle_id, studio_tooltip,
 };
 pub use feedback::{ConfirmOutcome, ToastColors, ToastKind, UndoBarAction, draw_status_toast, draw_undo_toast_bar, studio_confirm_bar};
 pub use glass::{GlassOptics, draw_monochrome_optical_target, studio_glass_lens, studio_glass_panel};
@@ -34,7 +34,7 @@ pub use layout::{
     centered_workspace, fixed_width_label, hairline, micro_section_label, pref_row, pref_row_h,
     silent_scroll, studio_collapsible, studio_row, studio_surface, studio_surface_id,
 };
-pub use nav::{split_rail_item, top_glass_nav};
+pub use nav::{SplitRailItem, split_rail_item, split_rail_nav, top_glass_nav};
 pub use theme::{
     PRISM_SPECTRUM, PaletteSpec, StudioPalette, accent_secondary, active_anim_speed,
     active_palette, active_palette_kind, anim_tuning, draw_prism_catchlight, draw_studio_canvas,

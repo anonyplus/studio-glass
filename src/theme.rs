@@ -233,9 +233,9 @@ pub const PRISM_SPECTRUM: [Color; 5] = [
     Color::rgb(0.68, 0.34, 1.00),
 ];
 
-/// Paint a delicate, razor-thin prismatic refraction catchlight along the top or bottom edge
-/// of an active or moving glass prism. Resting UI stays calm Monochrome/Studio; spectral light
-/// surfaces subtly along optical edges and active moments (`intensity` in `0.0..=1.0`).
+/// Paint a delicate optical Fresnel specular catchlight along the top or bottom edge
+/// of a glass surface. Resting UI stays calm Monochrome/Studio — never painting blocky
+/// flat color stripes over light-mode glass.
 pub fn draw_prism_catchlight(
     p: &mut rust_glass::Painter,
     rect: Rect,
@@ -251,20 +251,19 @@ pub fn draw_prism_catchlight(
     if span < 8.0 {
         return;
     }
-    let seg_w = span / PRISM_SPECTRUM.len() as f32;
-    let y = if bottom { rect.max.y - 1.5 } else { rect.min.y + 0.6 };
-    for (i, &col) in PRISM_SPECTRUM.iter().enumerate() {
-        let seg = Rect::from_min_size(
-            vec2(rect.min.x + inset + seg_w * i as f32, y),
-            vec2(seg_w + 0.5, 1.25),
-        );
-        p.fill(seg, 0.5, col.alpha(a));
-    }
+    let y = if bottom { rect.max.y - 1.2 } else { rect.min.y + 0.6 };
+    let line = Rect::from_min_size(vec2(rect.min.x + inset, y), vec2(span, 1.0));
+    p.fill(line, 0.5, Color::WHITE.alpha(a * 0.55));
 }
 
 /// Build a unified [`Material`] for gliding glass prisms (`top_glass_nav`, `studio_segment`,
-/// `studio_anchor_grid`, `split_rail_item`) that visibly honors both `glass_tint` ("Glass frost")
-/// across the full `0..=1` range and `liquidity` / `velocity_norm` chromatic dispersion!
+/// `studio_anchor_grid`, `split_rail_nav`) that:
+/// 1. Keeps Light mode optically transparent with crisp glass bevels and Fresnel rims
+///    (never washing out refraction with opaque white paint).
+/// 2. Keeps `blur >= 3.1` so `rust-glass`'s WGSL shader always uses the fast 3-tap RGB
+///    chromatic dispersion branch instead of the 64-step bicubic supersampling cliff that
+///    stalls integrated GPUs (e.g. Intel UHD 620).
+/// 3. Visibly responds to both `glass_tint` ("Glass frost") and `liquidity` ("Liquid stretch").
 pub fn studio_glass_material(
     ctx: &Context,
     base_refraction: f32,
@@ -276,41 +275,45 @@ pub fn studio_glass_material(
     let pal = active_palette(ctx);
     let frost = studio_glass_frost(ctx);
     let liq = studio_liquidity(ctx);
-    let energy = (lift.clamp(0.0, 1.0) * 0.7 + velocity_norm.clamp(0.0, 1.0) * 0.55).clamp(0.0, 1.0);
+    let energy = (lift.clamp(0.0, 1.0) * 0.70 + velocity_norm.clamp(0.0, 1.0) * 0.55).clamp(0.0, 1.0);
 
-    let blur = (1.4 + frost * 10.5) * (1.0 - 0.18 * energy);
-    let haze = frost * (if dark { 0.44 } else { 0.36 });
+    // Stay >= 3.1 px blur so `glass.wgsl` runs the fast 3-channel RGB dispersion path (O(1)
+    // fetches per pixel) rather than the 64-iteration bicubic loop, keeping 60-144 FPS on iGPUs.
+    let blur = ((3.2 + frost * 9.4) * (1.0 - 0.06 * energy)).max(3.1);
+    let haze = frost * (if dark { 0.40 } else { 0.28 });
     let tint_alpha = if dark {
-        0.055 + frost * 0.20 + 0.03 * energy
+        0.045 + frost * 0.19 + 0.025 * energy
     } else {
-        0.48 + frost * 0.36
+        // Keep Light mode glass genuinely translucent so the optical lens & backdrop shine through!
+        0.08 + frost * 0.28 + 0.04 * energy
     };
     let tint_col = if dark {
-        pal.surface_tint.alpha(tint_alpha.clamp(0.04, 0.34))
+        pal.surface_tint.alpha(tint_alpha.clamp(0.04, 0.32))
     } else {
-        Color::WHITE.alpha(tint_alpha.clamp(0.35, 0.88))
+        Color::WHITE.alpha(tint_alpha.clamp(0.06, 0.42))
     };
 
     Material {
-        refraction: base_refraction + (4.0 + 10.0 * liq) * energy,
-        depth: base_depth + (2.0 + 3.0 * liq) * energy,
-        outer_refraction: 2.5 + 1.5 * energy,
-        outer_depth: 2.5 + 1.0 * energy,
-        dispersion: 0.28 + (0.45 + 0.65 * liq) * energy,
-        across_dispersion: 0.10 + (0.28 + 0.36 * liq) * energy,
+        refraction: base_refraction + (4.5 + 8.5 * liq) * energy,
+        depth: base_depth + (1.5 + 2.5 * liq) * energy,
+        outer_refraction: 2.2 + 1.4 * energy,
+        outer_depth: 2.2 + 1.0 * energy,
+        dispersion: 0.18 + (0.28 + 0.42 * liq) * energy,
+        across_dispersion: 0.08 + (0.18 + 0.24 * liq) * energy,
         blur,
         haze,
-        saturation: if dark { 1.18 + 0.10 * energy } else { 1.10 },
-        rim: 0.74 + 0.18 * energy,
-        rim_width: 0.88,
-        rim_base: 0.24 + 0.08 * frost,
-        dark_edge: 0.20,
-        inner_glow: 0.16 + 0.12 * frost,
-        shadow: (if dark { 0.11 } else { 0.08 }) + 0.06 * energy,
-        shadow_radius: 7.0 + 5.0 * energy,
+        saturation: if dark { 1.16 + 0.08 * energy } else { 1.08 + 0.06 * energy },
+        rim: if dark { 0.78 + 0.18 * energy } else { 0.92 + 0.08 * energy },
+        rim_width: 0.92,
+        rim_base: if dark { 0.24 + 0.08 * frost } else { 0.34 + 0.08 * frost },
+        dark_edge: if dark { 0.18 } else { 0.16 },
+        inner_glow: if dark { 0.16 + 0.10 * frost } else { 0.26 + 0.10 * frost },
+        inner_shadow: if dark { 0.06 } else { 0.08 },
+        shadow: (if dark { 0.12 } else { 0.07 }) + 0.05 * energy,
+        shadow_radius: 7.0 + 4.5 * energy,
         shadow_y: 2.0 + 2.0 * energy,
         tint: Some(tint_col),
-        glass_tint_response: 0.45,
+        glass_tint_response: 0.42,
         ..Material::CLEAR
     }
 }

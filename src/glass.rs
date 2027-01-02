@@ -72,26 +72,26 @@ impl GlassOptics {
         let tint = if dark {
             surface_tint.alpha(self.tint_alpha.clamp(0.0, 1.0))
         } else {
-            Color::WHITE.alpha((self.tint_alpha * 2.2 + 0.14).clamp(0.0, 0.78))
+            Color::WHITE.alpha((self.tint_alpha * 1.1 + 0.06).clamp(0.0, 0.38))
         };
         Material {
             refraction: self.refraction,
             depth: self.depth,
-            outer_refraction: 3.0,
-            outer_depth: 3.0,
-            dispersion: self.dispersion,
-            across_dispersion: self.across_dispersion,
-            blur: self.blur,
+            outer_refraction: 2.6,
+            outer_depth: 2.6,
+            dispersion: self.dispersion.min(0.45),
+            across_dispersion: self.across_dispersion.min(0.28),
+            blur: self.blur.max(3.1),
             haze: self.haze,
-            saturation: if dark { 1.18 } else { 1.12 },
+            saturation: if dark { 1.16 } else { 1.10 },
             rim: self.rim,
             rim_width: 0.95,
-            rim_base: 0.28,
-            dark_edge: 0.22,
-            inner_glow: 0.18,
-            shadow: if dark { 0.20 } else { 0.12 },
-            shadow_radius: 16.0,
-            shadow_y: 6.0,
+            rim_base: if dark { 0.28 } else { 0.36 },
+            dark_edge: if dark { 0.20 } else { 0.16 },
+            inner_glow: if dark { 0.18 } else { 0.26 },
+            shadow: if dark { 0.20 } else { 0.08 },
+            shadow_radius: 14.0,
+            shadow_y: 5.0,
             tint: Some(tint),
             ..Material::CLEAR
         }
@@ -104,14 +104,14 @@ impl GlassOptics {
         let frost = studio_glass_frost(ctx);
         let liq = studio_liquidity(ctx);
         let mut mat = self.to_material(dark, pal.surface_tint);
-        mat.blur = (self.blur + frost * 9.5).clamp(0.4, 20.0);
-        mat.haze = (self.haze + frost * 0.42).clamp(0.0, 0.85);
-        mat.dispersion = (self.dispersion + liq * 0.35).clamp(0.0, 1.8);
-        mat.refraction = (self.refraction + liq * 6.0).clamp(0.0, 44.0);
+        mat.blur = (self.blur.max(3.1) + frost * 9.5).clamp(3.1, 20.0);
+        mat.haze = (self.haze + frost * (if dark { 0.40 } else { 0.28 })).clamp(0.0, 0.80);
+        mat.dispersion = (self.dispersion.min(0.45) + liq * 0.25).clamp(0.0, 0.85);
+        mat.refraction = (self.refraction + liq * 5.0).clamp(0.0, 34.0);
         let extra_tint = if dark {
-            (self.tint_alpha + frost * 0.16).clamp(0.0, 0.42)
+            (self.tint_alpha + frost * 0.16).clamp(0.0, 0.36)
         } else {
-            (self.tint_alpha * 2.0 + 0.14 + frost * 0.32).clamp(0.0, 0.85)
+            (self.tint_alpha + 0.06 + frost * 0.26).clamp(0.05, 0.42)
         };
         mat.tint = Some(if dark {
             pal.surface_tint.alpha(extra_tint)

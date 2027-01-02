@@ -40,7 +40,7 @@ pub fn studio_shortcut_id(
         } else {
             "Click to record a new shortcut"
         };
-        tooltip(ui.ctx, id, rect, &format!("{label} · {hint}"));
+        studio_tooltip(ui.ctx, id, rect, &format!("{label} · {hint}"));
     }
     let hover = ui
         .ctx
@@ -111,10 +111,7 @@ pub fn studio_shortcut_id(
         vec2(draw_r.min.x + 7.0, draw_r.min.y + 0.6),
         vec2((draw_r.width() - 14.0).max(0.0), 1.0),
     );
-    p.fill(spec, 0.0, pal.spec_tint.alpha(if dark { 0.13 } else { 0.60 }));
-    if hover > 0.02 && !recording {
-        draw_prism_catchlight(&mut p, draw_r, 8.0, false, (if dark { 0.22 } else { 0.14 }) * hover);
-    }
+    p.fill(spec, 0.0, pal.spec_tint.alpha(if dark { 0.13 + 0.10 * hover } else { 0.65 }));
     p.fill(
         Rect::from_min_size(vec2(split, center - 7.5), vec2(1.0, 15.0)),
         0.0,
@@ -268,15 +265,6 @@ fn studio_button_inner(
             vec2((draw_r.width() - 12.0).max(0.0), 1.0),
         );
         p.fill(spec, 0.0, pal.spec_tint.alpha(spec_a));
-        // Subtle prismatic light catch on hover/press so even regular buttons feel tactile.
-        if hov > 0.02 && style != StudioBtn::Danger {
-            let prism_a = match style {
-                StudioBtn::Primary => if dark { 0.34 } else { 0.26 },
-                StudioBtn::Quiet => if dark { 0.22 } else { 0.14 },
-                StudioBtn::Danger => 0.0,
-            } * hov;
-            draw_prism_catchlight(&mut p, draw_r, 8.0, false, prism_a);
-        }
         p.text_centered(draw_r, &layout, text_col, 1.0);
     }
 
@@ -298,7 +286,7 @@ pub fn studio_info_button(
         ui.ctx.cursor = Cursor::Pointer;
     }
     if r.hovered && !hover_tip.is_empty() {
-        tooltip(ui.ctx, id, rect, hover_tip);
+        studio_tooltip(ui.ctx, id, rect, hover_tip);
     }
 
     let hov = ui
@@ -648,9 +636,9 @@ struct SegmentMotion {
     initialized: bool,
     dragging: bool,
     drag_offset: f32,
-    press_x: f32,
-    press_time: f64,
+    press_screen_x: f32,
     started_on_active: bool,
+    drag_idx: usize,
     option_count: usize,
 }
 
@@ -691,6 +679,7 @@ fn studio_segment_inner(
         st.lift = Spring::new(0.0);
         st.chase = Spring::new(0.0);
         st.dragging = false;
+        st.drag_idx = *selected;
         st.initialized = true;
         st.option_count = n;
     }
@@ -701,21 +690,23 @@ fn studio_segment_inner(
         if let Some(pt) = r.pointer {
             let local_x = pt.x - ox;
             if r.pressed {
-                st.press_x = local_x;
-                st.press_time = ui.ctx.time;
+                st.press_screen_x = pt.x;
                 st.dragging = false;
-                st.started_on_active = (local_x - st.pos.value).abs() < item_w * 0.54;
+                st.started_on_active = (local_x - st.pos.value).abs() < item_w * 0.52;
                 st.drag_offset = if st.started_on_active {
                     local_x - st.pos.value
                 } else {
                     0.0
                 };
-                *selected = nearest(local_x);
+                let clicked_idx = nearest(local_x);
+                *selected = clicked_idx;
+                st.drag_idx = clicked_idx;
             } else {
-                let moved = (local_x - st.press_x).abs();
-                let held_secs = ui.ctx.time - st.press_time;
-                let threshold = if st.started_on_active { 3.0 } else { 6.5 };
-                if !st.dragging && (moved >= threshold || held_secs >= 0.16) {
+                // Measure pointer travel in screen X so sibling layout shifts cannot falsely
+                // trigger drag mode, and never auto-enter drag from hold time on an inactive tap!
+                let moved = (pt.x - st.press_screen_x).abs();
+                let threshold = if st.started_on_active { 4.5 } else { 11.0 };
+                if !st.dragging && moved >= threshold {
                     st.dragging = true;
                     if !st.started_on_active {
                         st.drag_offset = 0.0;
@@ -725,19 +716,21 @@ fn studio_segment_inner(
             if st.dragging {
                 let raw = local_x - st.drag_offset;
                 let clamped = raw.clamp(lo, hi);
-                let over = (raw - clamped).clamp(-10.0, 10.0) * 0.28;
+                let over = (raw - clamped).clamp(-9.0, 9.0) * 0.26;
                 drag_target = Some(clamped + over);
-                *selected = nearest(clamped);
+                st.drag_idx = nearest(clamped);
+                *selected = st.drag_idx;
             }
         }
     } else if st.dragging {
         st.dragging = false;
-        *selected = nearest(st.pos.value);
+        // Commit the final dragged cell — NEVER the lagging spring position `st.pos.value`!
+        *selected = st.drag_idx.min(n - 1);
     }
 
     let changed = *selected != before;
-    if changed && st.lift.value < 0.34 {
-        st.lift.value = 0.36;
+    if changed && st.lift.value < 0.30 {
+        st.lift.value = 0.32;
     }
 
     let dt = ui.ctx.dt;
@@ -767,19 +760,19 @@ fn studio_segment_inner(
     let vel_norm = (st.pos.velocity.abs() / 560.0).clamp(0.0, 1.0);
     let drag_stretch = if st.dragging {
         let accel = st.chase.velocity / 1050.0;
-        (0.05 + 0.10 * liq) * (accel / 1.6).tanh() * lift
+        (0.04 + 0.09 * liq) * (accel / 1.6).tanh() * lift
     } else {
         0.0
     };
-    let glide_stretch = (0.03 + 0.11 * liq) * vel_norm * (0.45 + 0.55 * lift);
-    let sx = (1.0 + drag_stretch + glide_stretch).clamp(0.93, 1.14);
-    let sy = (1.0 / sx.sqrt()).clamp(0.93, 1.05);
+    let glide_stretch = (0.03 + 0.10 * liq) * vel_norm * (0.45 + 0.55 * lift);
+    let sx = (1.0 + drag_stretch + glide_stretch).clamp(0.94, 1.13);
+    let sy = (1.0 / sx.sqrt()).clamp(0.94, 1.04);
 
     let dark = ui.ctx.theme.dark;
     let pal = active_palette(ui.ctx);
     let accent = pal.accent;
-    let prism_w = ((item_w - 2.0).max(8.0) * (1.0 + 0.025 * lift) * sx).min(inner_w);
-    let prism_h = (h - pad * 2.0) * (1.0 + 0.06 * lift) * sy;
+    let prism_w = ((item_w - 2.0).max(8.0) * (1.0 + 0.02 * lift) * sx).min(inner_w);
+    let prism_h = (h - pad * 2.0) * (1.0 + 0.05 * lift) * sy;
     let prism_rect = Rect::from_center_size(
         vec2(ox + st.pos.value, rect.center().y),
         vec2(prism_w, prism_h),
@@ -796,7 +789,7 @@ fn studio_segment_inner(
         p.fill(
             rect,
             6.0,
-            pal.surface_tint.alpha(if dark { 0.042 } else { 0.050 }),
+            pal.surface_tint.alpha(if dark { 0.042 } else { 0.056 }),
         );
         p.stroke(
             rect,
@@ -834,21 +827,36 @@ fn studio_segment_inner(
     let text_col = ui.surface.text_color();
     let quiet_col = ui.surface.secondary_color().fade(0.76);
     let mut p = ui.painter();
-    p.stroke(prism_rect, 4.5, 0.9, accent.alpha(0.28 + 0.16 * lift));
-    draw_prism_catchlight(
-        &mut p,
+    p.stroke(
         prism_rect,
-        6.0,
-        false,
-        (if dark { 0.16 } else { 0.10 }) + 0.36 * (lift * 0.65 + vel_norm * 0.6).min(1.0),
+        4.5,
+        0.9,
+        if dark {
+            accent.alpha(0.28 + 0.16 * lift)
+        } else {
+            pal.border_tint.alpha(0.15 + 0.08 * lift)
+        },
     );
-    let line_w = (prism_rect.width() * 0.42).clamp(14.0, 34.0);
+    let top_spec = Rect::from_min_size(
+        vec2(prism_rect.min.x + 6.0, prism_rect.min.y + 0.6),
+        vec2((prism_rect.width() - 12.0).max(0.0), 1.0),
+    );
+    p.fill(
+        top_spec,
+        0.0,
+        Color::WHITE.alpha(if dark { 0.22 } else { 0.86 }),
+    );
+    let line_w = (prism_rect.width() * 0.38).clamp(14.0, 30.0);
     let rail_r = Rect::from_center_size(
-        vec2(prism_rect.center().x, prism_rect.max.y - 1.5),
-        vec2(line_w, 2.0),
+        vec2(prism_rect.center().x, prism_rect.max.y - 1.8),
+        vec2(line_w, 1.8),
     );
-    p.shadow(rail_r.expand(1.5), 1.0, 5.0, accent.alpha(0.55));
-    p.fill(rail_r, 1.0, accent);
+    if dark {
+        p.shadow(rail_r.expand(1.2), 1.0, 4.5, accent.alpha(0.45));
+        p.fill(rail_r, 0.9, accent);
+    } else {
+        p.fill(rail_r, 0.9, accent.alpha(0.82));
+    }
 
     for (i, layout) in layouts.iter().enumerate() {
         let cell = Rect::from_min_size(
@@ -1483,7 +1491,7 @@ pub fn studio_palette_swatches(ui: &mut Ui, selected: &mut StudioPalette, dark: 
             ui.ctx.cursor = Cursor::Pointer;
         }
         if r.hovered {
-            tooltip(ui.ctx, id, rect, theme.label());
+            studio_tooltip(ui.ctx, id, rect, theme.label());
         }
         if r.clicked && !active {
             *selected = theme;
@@ -1710,28 +1718,29 @@ pub fn studio_anchor_grid(
             prism_rect,
             4.5,
             0.9,
-            pal.spec_tint.alpha(if dark { 0.24 } else { 0.55 }),
+            if dark {
+                pal.spec_tint.alpha(0.24)
+            } else {
+                pal.border_tint.alpha(0.16)
+            },
         );
-        draw_prism_catchlight(
-            &mut p,
-            prism_rect,
-            5.0,
-            sel >= 3,
-            (if dark { 0.18 } else { 0.12 }) + 0.36 * (lift * 0.6 + vel_norm * 0.6).min(1.0),
-        );
-        // Subtle glowing edge indicator showing whether Top or Bottom anchor is active
+        // Subtle crisp edge indicator showing whether Top or Bottom anchor is active
         let rail_y = if sel < 3 {
             prism_rect.min.y + 1.4
         } else {
             prism_rect.max.y - 2.4
         };
-        let rail_w = (cell_w * 0.42).clamp(14.0, 26.0);
+        let rail_w = (cell_w * 0.40).clamp(14.0, 24.0);
         let rail = Rect::from_min_size(
             vec2(prism_rect.center().x - rail_w * 0.5, rail_y),
             vec2(rail_w, 1.8),
         );
-        p.shadow(rail.expand(1.5), 1.0, 4.0, accent.alpha(0.45));
-        p.fill(rail, 0.9, accent);
+        if dark {
+            p.shadow(rail.expand(1.2), 1.0, 4.0, accent.alpha(0.45));
+            p.fill(rail, 0.9, accent);
+        } else {
+            p.fill(rail, 0.9, accent.alpha(0.82));
+        }
 
         for (i, layout) in layouts.iter().enumerate() {
             let cr = cell_rect(i);
@@ -1749,6 +1758,131 @@ pub fn studio_anchor_grid(
     changed
 }
 
+/// Viewport-adaptive wrapping glass tooltip that scales its wrap width relative to the
+/// window size (never covering a small floating window and never clipping past any edge).
+pub fn studio_tooltip(ctx: &mut Context, id: Id, anchor: Rect, text: &str) {
+    if text.trim().is_empty() || ctx.input.down {
+        return;
+    }
+    let key = id.with("studio-tip");
+    #[derive(Clone, Copy, Default)]
+    struct HoverSince {
+        t: f64,
+        frame: u64,
+    }
+    let mut s: HoverSince = ctx.get(key);
+    if s.frame + 1 < ctx.frame {
+        s.t = ctx.time;
+    }
+    s.frame = ctx.frame;
+    ctx.set(key, s);
+
+    let wait = 0.32;
+    let since = ctx.time - s.t - wait;
+    if since <= 0.0 {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64((0.001 - since).max(0.01)));
+        return;
+    }
+    let t = (since / 0.14).min(1.0) as f32;
+    if t < 1.0 {
+        ctx.request_repaint();
+    }
+    let e = t * t * (3.0 - 2.0 * t);
+
+    let rect = compute_adaptive_tooltip_rect(ctx, anchor, text);
+    let pad_x = 10.0f32;
+    let pad_y = 7.0f32;
+    let text_max_w = (rect.width() - pad_x * 2.0).max(80.0);
+    let style = TextStyle::new(11.6).weight(Weight::Medium).wrap(text_max_w);
+    let layout = ctx.text.layout(text, &style);
+
+    let dark = ctx.theme.dark;
+    let pal = active_palette(ctx);
+    let frost = studio_glass_frost(ctx);
+    let anim_r = rect.scale_from_center(0.95 + 0.05 * e, 0.95 + 0.05 * e);
+    let layer = ctx.layer(Id::new("studio-tooltip-layer"), rust_glass::context::Order::Tooltip);
+
+    let mat = Material {
+        refraction: 10.0,
+        depth: 6.0,
+        dispersion: 0.16,
+        blur: 6.0 + frost * 8.0,
+        haze: 0.14 + frost * 0.24,
+        rim: 0.80,
+        rim_width: 0.9,
+        shadow: if dark { 0.26 } else { 0.12 },
+        shadow_radius: 14.0,
+        shadow_y: 5.0,
+        tint: Some(if dark {
+            pal.bg_top.alpha(0.90)
+        } else {
+            Color::WHITE.alpha(0.92)
+        }),
+        ..Material::CLEAR
+    };
+    let mut g = Glass::new(anim_r, 8.0, mat).presence(e);
+    g.darkness = Some(if dark { 1.0 } else { 0.0 });
+    let fg = if dark {
+        Color::WHITE.fade(0.94 * e)
+    } else {
+        Color::hex(0x14171C).fade(0.94 * e)
+    };
+
+    let mut p = ctx.painter(layer, ctx.screen);
+    p.opacity = e;
+    p.shadow(
+        anim_r.expand(0.8),
+        8.0,
+        12.0,
+        Color::BLACK.alpha(if dark { 0.42 } else { 0.12 }),
+    );
+    p.glass(&g);
+    p.stroke(
+        anim_r,
+        8.0,
+        1.0,
+        pal.border_tint.alpha(if dark { 0.18 } else { 0.14 }),
+    );
+    p.text(vec2(anim_r.min.x + pad_x, anim_r.min.y + pad_y), &layout, fg);
+}
+
+/// Compute the clamped, viewport-safe bounding rectangle for [`studio_tooltip`].
+/// Caps tooltip width at `min(340, screen_w * 0.44)` so small floating windows are never
+/// obscured, flips below the anchor when near the top edge, and clamps inside all four edges.
+pub fn compute_adaptive_tooltip_rect(ctx: &mut Context, anchor: Rect, text: &str) -> Rect {
+    let screen = ctx.screen;
+    let margin = 10.0f32;
+    let max_text_w = (screen.width() * 0.44)
+        .clamp(160.0, 320.0)
+        .min((screen.width() - margin * 2.0 - 20.0).max(110.0));
+    let style = TextStyle::new(11.6).weight(Weight::Medium).wrap(max_text_w);
+    let layout = ctx.text.layout(text, &style);
+    let pad = vec2(20.0, 14.0);
+    let size = vec2(
+        (layout.size.x + pad.x).min((screen.width() - margin * 2.0).max(100.0)),
+        (layout.size.y + pad.y).min((screen.height() - margin * 2.0).max(28.0)),
+    );
+
+    let above_y = anchor.min.y - 8.0 - size.y;
+    let below_y = anchor.max.y + 8.0;
+    let fits_above = above_y >= screen.min.y + margin;
+    let fits_below = below_y + size.y <= screen.max.y - margin;
+    let y = if fits_above {
+        above_y
+    } else if fits_below {
+        below_y
+    } else if (screen.max.y - anchor.max.y) >= (anchor.min.y - screen.min.y) {
+        (below_y).min(screen.max.y - margin - size.y).max(screen.min.y + margin)
+    } else {
+        above_y.max(screen.min.y + margin)
+    };
+    let x = (anchor.center().x - size.x * 0.5).clamp(
+        screen.min.x + margin,
+        (screen.max.x - margin - size.x).max(screen.min.x + margin),
+    );
+    Rect::from_min_size(vec2(x, y), size)
+}
+
 /// Label with an interactive hover tooltip and subtle dotted underline cue so first-time users
 /// immediately notice plain-English explanations are available for technical terms.
 pub fn studio_label_tip(
@@ -1764,7 +1898,7 @@ pub fn studio_label_tip(
     let id = ui.make_id(("studio-label-tip", id_key));
     let r = ui.interact(id, rect, Sense::Hover);
     if r.hovered && !tip.is_empty() {
-        tooltip(ui.ctx, id, rect, tip);
+        studio_tooltip(ui.ctx, id, rect, tip);
     }
     let hov = ui.ctx.animate_bool(id.with("h"), r.hovered, anim_tuning(0.10));
     let text_r = Rect::from_min_size(
@@ -1783,6 +1917,84 @@ pub fn studio_label_tip(
         }
     }
     r
+}
+
+/// Real-time segmented audio level & peak-hold meter (`30 px` height aligned, `6 px` chamfer)
+/// for microphone testing and acoustic calibration.
+pub fn studio_level_meter(
+    ui: &mut Ui,
+    id_key: impl std::hash::Hash,
+    level: f32,
+    peak: f32,
+    active: bool,
+    width: f32,
+) {
+    let id = ui.make_id(("studio-level-meter", id_key));
+    let w = width.max(72.0);
+    let rect = ui.allocate_fixed(vec2(w, CONTROL_HEIGHT));
+    let target_lvl = if active { level.clamp(0.0, 1.0) } else { 0.0 };
+    let target_pk = if active { peak.clamp(0.0, 1.0) } else { 0.0 };
+
+    let mut sm_lvl: f32 = ui.ctx.try_get(id.with("lvl")).unwrap_or(0.0);
+    let mut sm_pk: f32 = ui.ctx.try_get(id.with("pk")).unwrap_or(0.0);
+    let dt = ui.ctx.dt.clamp(0.001, 0.05);
+    let rise = (dt * 24.0).min(1.0);
+    let fall = (dt * 8.0).min(1.0);
+    sm_lvl += (target_lvl - sm_lvl) * if target_lvl > sm_lvl { rise } else { fall };
+    sm_pk = if target_pk >= sm_pk {
+        target_pk
+    } else {
+        (sm_pk - dt * 0.45).max(target_pk)
+    };
+    ui.ctx.set(id.with("lvl"), sm_lvl);
+    ui.ctx.set(id.with("pk"), sm_pk);
+    if active || sm_lvl > 0.005 || sm_pk > 0.005 {
+        ui.ctx.request_repaint();
+    }
+
+    let dark = ui.ctx.theme.dark;
+    let pal = active_palette(ui.ctx);
+    let pad_x = 8.0f32;
+    let bar_h = 8.0f32;
+    let inner_w = (w - pad_x * 2.0).max(20.0);
+    let track = Rect::from_center_size(rect.center(), vec2(inner_w, bar_h));
+
+    let mut p = ui.painter();
+    p.fill(
+        rect,
+        6.0,
+        pal.surface_tint.alpha(if dark { 0.044 } else { 0.048 }),
+    );
+    p.stroke(
+        rect,
+        6.0,
+        1.0,
+        pal.border_tint.alpha(if dark { 0.11 } else { 0.12 }),
+    );
+
+    let segs = 18usize;
+    let gap = 2.0f32;
+    let seg_w = ((inner_w - gap * (segs - 1) as f32) / segs as f32).max(2.0);
+    for i in 0..segs {
+        let frac = (i as f32 + 0.5) / segs as f32;
+        let sx = track.min.x + i as f32 * (seg_w + gap);
+        let sr = Rect::from_min_size(vec2(sx, track.min.y), vec2(seg_w, bar_h));
+        let lit = sm_lvl >= frac * 0.96 && sm_lvl > 0.015;
+        let is_peak = active && sm_pk > 0.03 && ((sm_pk * segs as f32).floor() as usize).min(segs - 1) == i;
+        let seg_col = if frac > 0.84 {
+            Color::hex(0xEF4444)
+        } else if frac > 0.64 {
+            Color::hex(0xF59E0B)
+        } else {
+            Color::hex(0x34D399)
+        };
+        let fill = if lit || is_peak {
+            seg_col.alpha(if lit { 0.92 } else { 0.65 })
+        } else {
+            pal.surface_tint.alpha(if dark { 0.09 } else { 0.10 })
+        };
+        p.fill(sr, 2.0, fill);
+    }
 }
 
 /// Unified chamfered/capsule progress bar with subtle prismatic highlight sheen.
@@ -1988,7 +2200,7 @@ pub fn studio_pareto_chart(
             "Catalog"
         };
         let stream_s = if pt.streaming { " · Live streaming" } else { " · Non-streaming" };
-        tooltip(
+        studio_tooltip(
             ui.ctx,
             id.with(("tip", hi)),
             Rect::from_center_size(sp, vec2(16.0, 16.0)),
@@ -2181,9 +2393,50 @@ mod dynamic_list_tests {
         crate::theme::sync_studio_theme(&mut ctx, StudioPalette::Monochrome, true, 1.0, 1.0, 1.0);
         let frosted_mat = studio_glass_material(&ctx, 14.0, 7.0, 0.8, 0.8);
         assert!(frosted_mat.blur > clear_mat.blur + 4.0);
-        assert!(frosted_mat.haze > clear_mat.haze + 0.25);
+        assert!(clear_mat.blur >= 3.0, "blur must stay >= 3.0 to avoid 64-step iGPU shader cliff");
+        assert!(frosted_mat.haze > clear_mat.haze + 0.20);
         assert!(frosted_mat.refraction > clear_mat.refraction + 4.0);
-        assert!(frosted_mat.dispersion > clear_mat.dispersion + 0.3);
+        assert!(frosted_mat.dispersion > clear_mat.dispersion + 0.20);
+        // Light mode stays optically transparent (no solid-white opaque sticker wash).
+        crate::theme::sync_studio_theme(&mut ctx, StudioPalette::Monochrome, false, 0.30, 0.72, 1.0);
+        let light_mat = studio_glass_material(&ctx, 14.0, 7.0, 0.0, 0.0);
+        assert!(light_mat.tint.unwrap().a <= 0.30, "light glass tint too opaque: {:?}", light_mat.tint);
+    }
+
+    #[test]
+    fn adaptive_tooltip_never_clips_or_covers_narrow_windows() {
+        let long_tip = "Assign a dedicated model per language (e.g. Parakeet for English and TinyASR for Arabic). When Auto language detection hears that language, Murmur routes straight to your chosen model.";
+        for (sw, sh) in [(480.0f32, 360.0f32), (760.0, 520.0), (1440.0, 900.0)] {
+            let mut ctx = Context::new();
+            ctx.begin_frame(vec2(sw, sh), 1.0, 0.0, &[]);
+            // Anchor right against the top-right edge to stress horizontal & vertical clamping!
+            let anchor = Rect::from_min_size(vec2(sw - 36.0, 12.0), vec2(28.0, 24.0));
+            let r = compute_adaptive_tooltip_rect(&mut ctx, anchor, long_tip);
+            assert!(r.min.x >= 8.0, "left clipped on {sw}x{sh}: {r:?}");
+            assert!(r.max.x <= sw - 8.0, "right clipped on {sw}x{sh}: {r:?}");
+            assert!(r.min.y >= 8.0, "top clipped on {sw}x{sh}: {r:?}");
+            assert!(r.max.y <= sh - 8.0, "bottom clipped on {sw}x{sh}: {r:?}");
+            assert!(r.width() <= sw * 0.56, "tooltip too wide for {sw}px window: {}", r.width());
+            ctx.end_frame();
+        }
+    }
+
+    #[test]
+    fn split_rail_nav_and_level_meter_render_cleanly() {
+        let mut ctx = Context::new();
+        ctx.begin_frame(vec2(520.0, 360.0), 1.0, 0.0, &[]);
+        let screen = ctx.screen;
+        region(&mut ctx, "nav-test", screen, |ui| {
+            let mut sel = 1usize;
+            let items = [
+                crate::nav::SplitRailItem { num: "01", label: "Dictation", badge_dot: false },
+                crate::nav::SplitRailItem { num: "02", label: "Appearance", badge_dot: false },
+                crate::nav::SplitRailItem { num: "03", label: "About", badge_dot: true },
+            ];
+            assert!(!crate::nav::split_rail_nav(ui, "rail", &mut sel, &items));
+            studio_level_meter(ui, "mic", 0.55, 0.82, true, 160.0);
+        });
+        ctx.end_frame();
     }
 
     #[test]
